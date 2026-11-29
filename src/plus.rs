@@ -34,6 +34,9 @@ pub struct PlusSettings {
     pub play_privately: bool,
     pub disable_read_receipts: bool,
     pub hide_online: bool,
+    /// Calls never ring or start on this computer: they ring on the phone,
+    /// as WA Web Plus's "Disable calls" does (`crate::plus_calls`).
+    pub disable_calls: bool,
     pub restore_deleted: bool,
     /// Lock the app (with an app lock password set) as soon as its window
     /// is minimized or closed to the tray.
@@ -117,6 +120,7 @@ impl Default for PlusSettings {
             play_privately: false,
             disable_read_receipts: false,
             hide_online: false,
+            disable_calls: false,
             restore_deleted: false,
             lock_on_minimize: false,
             lock_inactive_minutes: 0,
@@ -194,6 +198,11 @@ impl PlusSettings {
     }
     pub fn invisible(&self) -> bool {
         self.privacy_tricks && self.hide_online
+    }
+    /// Calls are off on this computer: no call buttons, nothing placed, and
+    /// an incoming call rings on the phone alone.
+    pub fn no_calls(&self) -> bool {
+        self.privacy_tricks && self.disable_calls
     }
     pub fn restore_deleted(&self) -> bool {
         self.privacy_tricks && self.restore_deleted

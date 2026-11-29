@@ -1252,6 +1252,11 @@ fn plus_sections() -> Vec<Section> {
             |p| &mut p.hide_online,
         ),
         Tick(
+            "Disable calls",
+            "Calls never ring or start on this computer: the call buttons go, and a call rings on your phone only, with a notification here saying who is calling.",
+            |p| &mut p.disable_calls,
+        ),
+        Tick(
             "Restore deleted messages",
             "When someone deletes a message for everyone, it stays in the chat here, marked Deleted, with its words or photo. Only messages this computer received before they were deleted; your own deletions still go.",
             |p| &mut p.restore_deleted,

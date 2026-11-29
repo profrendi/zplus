@@ -48,6 +48,7 @@ pub mod opener;
 pub mod paths;
 pub mod picture_loader;
 pub mod plus;
+pub mod plus_calls;
 pub mod plus_camera;
 pub mod plus_data;
 pub mod plus_location;

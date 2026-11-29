@@ -3,8 +3,8 @@ ZFPlus
 
 ZapFast (https://zapfast.rocks, MIT licence, by Carmine Paolino) with the
 Enhancements of WA Web Plus: Private Mode (blur, invisible, no read receipts,
-private voice playback, restore deleted messages), online and typing
-notifications, a chat list that does not jump, and extra buttons (Like,
+private voice playback, restore deleted messages, disable calls), online and
+typing notifications, a chat list that does not jump, and extra buttons (Like,
 Translate, Pin, Mark read/unread, Start new chat with any number).
 
 Settings -> Enhancements holds every option. Settings -> Diagnostics can

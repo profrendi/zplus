@@ -15,6 +15,9 @@ use crate::calls::{self, Call, CallUpdate, VideoTick};
 use whatsapp_rust::types::call::IncomingCall;
 use whatsapp_rust::voip::{CallEvent, KeyframeUrgency};
 
+// ZFPlus: "Disable calls".
+mod plus_calls;
+
 /// The call this worker owns: its state, and the channels the tasks around it feed.
 ///
 /// Dropped the moment the call reaches a terminal phase, which is what releases the media tasks,
@@ -231,6 +234,10 @@ impl Worker {
         generation: u64,
         cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) {
+        // ZFPlus: "Disable calls" places nothing.
+        if self.plus_refuse_placing(CallUpdate::placing(generation, chat.to_string(), video)) {
+            return;
+        }
         if crate::model::ChatKind::from_id(&chat) == crate::model::ChatKind::Group {
             if !calls::group_calls_enabled() {
                 // The interface offers no button for it; the worker is the boundary all the same.
@@ -405,6 +412,10 @@ impl Worker {
             link: true,
             ..calls::GroupCall::default()
         });
+        // ZFPlus: "Disable calls" joins nothing.
+        if self.plus_refuse_placing(placing.clone()) {
+            return;
+        }
         if !calls::group_calls_enabled() {
             log::warn!("[CALL] not joining a call link: group calls are off");
             self.emit(Event::Error(calls::CALL_LINKS_OFF.to_owned()));
@@ -773,6 +784,11 @@ impl Worker {
         // WhatsApp, not even while another call is up here, since a refusal could stop the phone
         // ringing; the window only says who is calling and to answer there.
         let group = calls::offer_is_group(incoming);
+        // ZFPlus: with calls off on this computer every call rings on the phone alone.
+        if crate::plus::get().no_calls() {
+            self.plus_ring_on_phone_only(incoming, group);
+            return;
+        }
         if group && !calls::group_calls_enabled() {
             self.ring_on_phone_only(incoming);
             return;

@@ -24,7 +24,8 @@ ZFPlus had made its own `archive::Write` for what ZapFast then shipped as
 `archive::Batch`). So:
 
 - Put Enhancements in files of their own (`src/plus*.rs`,
-  `src/ui/plus_*.rs`, `src/backend/worker/plus_pages.rs`) and call them
+  `src/ui/plus_*.rs`, `src/backend/worker/plus_*.rs`,
+  `src/backend/worker/calls/plus_calls.rs`) and call them
   from ZapFast's code with as few lines as possible, each marked `ZFPlus:`.
 - Never rework ZapFast's own internals (the archive, the worker's event
   loop, transactions, the network, its constants) for speed or tidiness.

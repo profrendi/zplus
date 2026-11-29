@@ -379,6 +379,11 @@ impl App {
     /// and the worker's updates move it on once its offer is out. A group's
     /// chat starts a call in the group, drawn as a group call from the start.
     fn place_call(&mut self, chat: ChatId, video: bool) {
+        // ZFPlus: "Disable calls" places nothing.
+        if crate::plus::get().no_calls() {
+            self.toast(crate::plus_calls::off_text(self.locale));
+            return;
+        }
         if self.blocklist.contains(&chat) {
             self.toast_error(crate::i18n::gettext(
                 self.locale,
@@ -407,6 +412,11 @@ impl App {
     /// Joins a call link from a message: drawn as connecting in this same
     /// frame, as a placed call is, while the worker asks to be let in.
     pub(super) fn join_call_link(&mut self, token: String, video: bool) {
+        // ZFPlus: "Disable calls" joins nothing.
+        if crate::plus::get().no_calls() {
+            self.toast(crate::plus_calls::off_text(self.locale));
+            return;
+        }
         if self.call_live() {
             self.toast_error(crate::i18n::gettext(
                 self.locale,
@@ -622,6 +632,16 @@ impl App {
             .and_then(|group| group.caller.clone())
             .unwrap_or_else(|| update.chat.clone());
         let caller = self.display_name(&caller);
+        // ZFPlus: a call ringing on the phone because calls are off here says so.
+        if let Some(text) = crate::plus_calls::phone_only_text(
+            self.locale,
+            &update.chat,
+            update.group.is_some(),
+            &caller,
+            || self.chat_title_of(&update.chat),
+        ) {
+            return text;
+        }
         if crate::model::ChatKind::from_id(&update.chat) == crate::model::ChatKind::Group {
             crate::i18n::gettext(
                 self.locale,
