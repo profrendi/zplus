@@ -41,3 +41,13 @@ ZFPlus had made its own `archive::Write` for what ZapFast then shipped as
   automatic sending), nothing logged that is private, every platform kept
   compiling, and ZFPlus kept light (nothing running for a switch that is
   off).
+- When ZapFast's `main` runs ahead of its last release with changes main
+  cannot take yet (late November 2026: egui 0.37, jiff 1.0, rewritten
+  group dialogs), the nightly merge is done once by hand and recorded with
+  `plus/nightly-record.sh <merge commit>`: `plus/nightly/rr-cache` holds
+  git rerere's resolution of each conflicted file and
+  `plus/nightly/port.patch` what cleanly merged files still need. The
+  nightly workflow replays both. When ZapFast's main moves the same lines
+  again, merge by hand from the record and record anew. Once a ZapFast
+  release brings those changes to main, the record is no longer needed and
+  `plus/nightly` goes.

@@ -115,6 +115,7 @@ WA Web Plus — not just a grey box on top.
 | Lighter and steadier | Stickers and GIFs move under the pointer whenever the window is on screen; Mode Hemat changes apply at once and its memory amount is adjustable (200 MB by default); an opened photo no longer keeps its pixels twice; the chat wallpaper takes a third of the memory; the gallery loads 60 at a time from an index and opens items in the viewer (who sent it, where, when, Go to message); a community group that needs approval sends a join request; the group member list no longer stops the panel's scrolling. |
 | Pages that replace, notes that load | Status, Channels, Communities and the gallery take the whole column, header included, and their detail the whole right side; ring-opened statuses return to the chat. Channels named again after a new link; communities kept and shown at once, listed in parallel. Private Mode's eye menu: All, then Show all (one shared setting with Settings). Gallery previews from the archive, with its own size and sharpness. Status mute syncs with the phone's id and from the list too. Members: admins first with their role, ten then 50 more per Show more; group description Read more in place. Private note also from the chat menu. Leak fixes (editor stamps, Status pictures), a leak watch, slow-frame breakdowns and a start-up timeline in the log. |
 | Text after a minimize | Coming back from minimized or from the tray, the window sends its text to the graphics card again, so it never comes back dark or without letters. |
+| Nightly back on ZapFast main | ZFPlus Nightly builds again on ZapFast's newest main (egui 0.37, its completed Indonesian translation, a bound on decoded image sizes, Copy link on a right click, accent-free searches and more), with every Enhancement. The bubble photo loader refuses a picture declaring absurd dimensions before reserving memory, in Stable too. |
 
 #### Extra buttons
 | Feature | What it does |
@@ -174,6 +175,8 @@ phone's Linked devices. It may have bugs.
   builds `zfplus-nightly-v…-x86_64-pc-windows-msvc.msi` and `.zip` and
   publishes them as a pre-release. Nothing new on either side means no
   nightly; a conflict or a failing test opens an issue and publishes nothing.
+  When ZapFast's main is too far ahead to merge on its own, a merge done by
+  hand is kept in `plus/nightly` and replayed every night.
 - ZFPlus never sees these pre-releases, and ZFPlus Nightly only ever installs
   nightlies. Their versions read `0.<yyyymmdd>.<hhmm>-nightly`, shown in the
   app as the date, such as "Nightly 10 Nov 2026, 17:41".
@@ -317,6 +320,7 @@ sama seperti `filter: blur()` di WA Web Plus, bukan sekadar ditutup kotak abu-ab
 | Lebih ringan dan stabil | Stiker dan GIF bergerak saat disorot selama jendela terlihat; perubahan Mode Hemat langsung berlaku dan batas memorinya bisa diatur (bawaan 200 MB); foto yang dibuka tidak lagi menyimpan pikselnya dua kali; gambar latar chat memakai sepertiga memori; galeri memuat 60 item sekali jalan lewat indeks dan membuka item di penampil (pengirim, chat, waktu, Go to message); grup komunitas yang butuh persetujuan mengirim permintaan bergabung; daftar anggota grup tidak lagi menghentikan scroll panel. |
 | Halaman menggantikan, catatan langsung dimuat | Status, Channels, Communities dan galeri menutup seluruh kolom termasuk header, dan detailnya seluruh sisi kanan; status dari lingkaran kembali ke chat. Nama saluran diminta ulang setelah tautan baru; komunitas disimpan dan tampil seketika, dimuat paralel. Menu mata Private Mode: All, lalu Show all (satu pengaturan bersama Settings). Galeri memakai thumbnail dari arsip, dengan ukuran dan ketajaman sendiri. Mute status tersinkron memakai ID dari HP, juga dari daftar. Anggota: admin di atas dengan perannya, sepuluh lalu 50 per Show more; deskripsi grup Read more di tempat. Private note juga dari menu chat. Perbaikan kebocoran (stempel editor, gambar Status), pengawas kebocoran, rincian frame lambat dan lini waktu start di log. |
 | Teks setelah minimize | Saat jendela dibuka lagi dari minimize atau dari tray, teksnya dikirim ulang ke kartu grafis, jadi jendela tidak kembali gelap atau tanpa huruf. |
+| Nightly kembali ke ZapFast main | ZFPlus Nightly kembali dibangun di atas ZapFast main terbaru (egui 0.37, terjemahan Indonesia yang dilengkapi, batas ukuran gambar yang didekode, Copy link di klik kanan, pencarian tanpa peduli aksen, dan lainnya), dengan semua Enhancement. Pemuat foto di bubble menolak gambar yang mengaku berukuran tidak wajar sebelum memakan memori, di Stable juga. |
 
 #### Extra buttons
 | Fitur | Fungsinya |
