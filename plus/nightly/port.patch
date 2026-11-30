@@ -1,0 +1,129 @@
+diff --git a/src/channel.rs b/src/channel.rs
+index 15993af1..a050f7a0 100644
+--- a/src/channel.rs
++++ b/src/channel.rs
+@@ -145,6 +145,7 @@ pub fn refresh_latest() {
+ }
+ 
+ fn fetch(repository: &str) -> anyhow::Result<Latest> {
++    crate::proxy::https_ready();
+     let mut builder = reqwest::blocking::Client::builder()
+         .timeout(std::time::Duration::from_secs(20))
+         .user_agent(concat!("ZFPlus/", env!("CARGO_PKG_VERSION")));
+diff --git a/src/plus.rs b/src/plus.rs
+index d2504008..7a7ec660 100644
+--- a/src/plus.rs
++++ b/src/plus.rs
+@@ -411,6 +411,7 @@ pub fn request_translation(
+ }
+ 
+ fn translate(text: &str, target: &str) -> anyhow::Result<String> {
++    crate::proxy::https_ready();
+     let mut builder = reqwest::blocking::Client::builder()
+         .timeout(std::time::Duration::from_secs(20))
+         .user_agent("Mozilla/5.0");
+diff --git a/src/plus_data.rs b/src/plus_data.rs
+index 9a3da93b..6577a7c2 100644
+--- a/src/plus_data.rs
++++ b/src/plus_data.rs
+@@ -112,11 +112,11 @@ pub fn remind_choices(now: i64) -> [(&'static str, i64); 4] {
+         let zone = jiff::tz::TimeZone::system();
+         jiff::Timestamp::from_second(now)
+             .ok()
+-            .map(|stamp| stamp.to_zoned(zone))
++            .map(|stamp| stamp.to_zoned_datetime(zone))
+             .and_then(|today| today.date().checked_add(jiff::Span::new().days(days)).ok())
+             .and_then(|day| {
+                 day.at(9, 0, 0, 0)
+-                    .to_zoned(jiff::tz::TimeZone::system())
++                    .to_zoned_datetime(jiff::tz::TimeZone::system())
+                     .ok()
+             })
+             .map_or(now + days * 86_400, |time| time.timestamp().as_second())
+diff --git a/src/prof.rs b/src/prof.rs
+index 4ff341ed..cc517b10 100644
+--- a/src/prof.rs
++++ b/src/prof.rs
+@@ -410,7 +410,7 @@ impl Csv {
+         let header = format!(
+             "# ZFPlus {} diagnostics, started {}, {} logical CPUs\n{CSV_HEADER}\n",
+             env!("CARGO_PKG_VERSION"),
+-            jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S"),
++            jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
+             cpu::logical_cpus()
+         );
+         self.write_raw(&header);
+@@ -520,7 +520,7 @@ fn sampler(dir: PathBuf, ui_thread: cpu::Thread, run: u64) {
+             );
+             let row = format!(
+                 "{},{},\"{}\",{},{:.1},{:.1},{:.1},{},{:.2},{:.2},{:.1},{:.1},{:.1},{},{},\"{}\",\"{}\",\"{}\",{}",
+-                jiff::Zoned::now().strftime("%H:%M:%S"),
++                jiff::ZonedDateTime::now().strftime("%H:%M:%S"),
+                 elapsed,
+                 window,
+                 view,
+@@ -585,7 +585,7 @@ fn sampler(dir: PathBuf, ui_thread: cpu::Thread, run: u64) {
+             }
+             totals.busiest.push((
+                 process_machine,
+-                format!("{} {view}", jiff::Zoned::now().strftime("%H:%M:%S")),
++                format!("{} {view}", jiff::ZonedDateTime::now().strftime("%H:%M:%S")),
+             ));
+             totals.busiest.sort_by(|a, b| b.0.total_cmp(&a.0));
+             totals.busiest.truncate(5);
+diff --git a/src/single_instance.rs b/src/single_instance.rs
+index 14455f2e..23c210b5 100644
+--- a/src/single_instance.rs
++++ b/src/single_instance.rs
+@@ -118,6 +118,7 @@ pub fn acquire(dir: &Path, waker: &crate::backend::Waker, verb: &str) -> Outcome
+     if crate::channel::NIGHTLY {
+         return Outcome::Only(Guard {
+             commands,
++            legacy: None,
+             _claim: claim,
+         });
+     }
+diff --git a/src/ui/locations.rs b/src/ui/locations.rs
+index e30dd319..d38aadc1 100644
+--- a/src/ui/locations.rs
++++ b/src/ui/locations.rs
+@@ -367,7 +367,7 @@ pub fn share_contact(app: &mut App, ui: &mut egui::Ui, chat: &str) {
+                 let chosen = picked.iter().any(|(_, picked)| picked == number);
+                 let label = format!("{name} +{number}");
+                 response.widget_info(|| {
+-                    egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, chosen, &label)
++                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, chosen, &label)
+                 });
+                 if response.hovered() {
+                     ui.painter().rect_filled(rect, 8.0, palette.surface_hover);
+diff --git a/src/ui/plus_pages.rs b/src/ui/plus_pages.rs
+index 67887f38..852c05a0 100644
+--- a/src/ui/plus_pages.rs
++++ b/src/ui/plus_pages.rs
+@@ -180,8 +180,8 @@ pub(crate) fn when(timestamp: i64) -> String {
+     let Ok(at) = jiff::Timestamp::from_second(timestamp) else {
+         return String::new();
+     };
+-    let at = at.to_zoned(zone.clone());
+-    let today = jiff::Timestamp::now().to_zoned(zone).date();
++    let at = at.to_zoned_datetime(zone.clone());
++    let today = jiff::Timestamp::now().to_zoned_datetime(zone).date();
+     if at.date() == today {
+         format!("Today at {}", at.strftime("%H:%M"))
+     } else {
+diff --git a/src/ui/settings.rs b/src/ui/settings.rs
+index b6ef05e7..da5661d1 100644
+--- a/src/ui/settings.rs
++++ b/src/ui/settings.rs
+@@ -2643,9 +2643,8 @@ fn linked_privacy_switch(ui: &mut egui::Ui, app: &mut App, receipts: bool, label
+     let response = widgets::switch(ui, &palette, &mut value);
+     theme::reveal_focus(&response);
+     let enabled = ui.is_enabled();
+-    response.widget_info(|| {
+-        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, value, label)
+-    });
++    response
++        .widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, value, label));
+     if response.changed() {
+         let account = app.account_mut();
+         if receipts {
