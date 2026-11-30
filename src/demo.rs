@@ -18585,15 +18585,22 @@ mod tests {
                 .map(|(_, node)| node)
                 .collect();
         }
+        // The tree's nodes come in hash order, which differs between builds
+        // (ahash takes another path with AES enabled, #885), so the bells
+        // are put in the order the rows are drawn.
         let mut bells: Vec<_> = nodes
             .iter()
             .filter(|node| node.label() == Some("Mute notifications"))
-            .map(|node| node.toggled() == Some(egui::accesskit::Toggled::True))
+            .map(|node| {
+                (
+                    node.bounds().expect("a drawn bell").y0,
+                    node.toggled() == Some(egui::accesskit::Toggled::True),
+                )
+            })
             .collect();
-        // The update lists nodes in no set order; which account's bell is on
-        // is checked through the rows' labels below.
-        bells.sort();
-        assert_eq!(bells, [false, true], "one bell per account, one on");
+        bells.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let bells: Vec<_> = bells.into_iter().map(|(_, on)| on).collect();
+        assert_eq!(bells, [false, true], "one bell per account, the second on");
         // Only the muted account's row says so, not the one on screen.
         let said: Vec<_> = nodes
             .iter()

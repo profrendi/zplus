@@ -340,14 +340,15 @@ fn run() -> eframe::Result<()> {
         icon: Some("zapfast".into()),
     });
     zapfast::plus_log::mark_start();
-    let mut settings = settings::Settings::load(&dirs.settings_file());
-    // ZFPlus: Private Mode blurs while a section is ticked; an eye left off
-    // by an earlier version means none.
-    zapfast::plus::settle_private(&mut settings.plus);
-    zapfast::plus::set(settings.plus);
+    let settings = settings::Settings::load(&dirs.settings_file());
     // The drawn title bar (Windows and Linux): GNOME's button layout and
     // icons, read once, and the choice every window is made with.
     fastframe_titlebar::init();
+    // ZFPlus: Private Mode blurs while a section is ticked; an eye left off
+    // by an earlier version means none.
+    let mut settings = settings;
+    zapfast::plus::settle_private(&mut settings.plus);
+    zapfast::plus::set(settings.plus);
     #[cfg(feature = "demo")]
     let custom_titlebar = settings.custom_titlebar || cli.demo_titlebar;
     #[cfg(not(feature = "demo"))]

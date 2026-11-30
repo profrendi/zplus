@@ -1519,9 +1519,9 @@ pub async fn run(
                 .set_meta(star_recovery::STARS_RECOVERED, "complete")
                 .is_ok());
     let mut worker = Worker {
-        wakes: WakePacer::default(),
         privacy_ready: privacy_confirmed,
         privacy_confirmed,
+        wakes: WakePacer::default(),
         privacy_snapshot,
         privacy_reveal_at: (!privacy_confirmed).then(|| Instant::now() + PRIVACY_GRACE),
         privacy_attempts: 0,
@@ -2035,12 +2035,12 @@ enum AwaitingAck {
 }
 
 struct Worker {
-    /// Paces the window's wake-ups for background updates.
-    wakes: WakePacer,
     /// Private content may reach the UI.
     privacy_ready: bool,
     /// Phone lock state is known to be mirrored in the archive.
     privacy_confirmed: bool,
+    /// Paces the window's wake-ups for background updates.
+    wakes: WakePacer,
     /// Lock state must be rebuilt from a snapshot rather than caught up.
     privacy_snapshot: bool,
     /// When content is shown even though lock state is still unconfirmed.
@@ -21871,9 +21871,9 @@ mod receipt_tests {
         let root =
             std::env::temp_dir().join(format!("zapfast-worker-test-{}-{n}", std::process::id()));
         let worker = Worker {
-            wakes: WakePacer::default(),
             privacy_ready: true,
             privacy_confirmed: true,
+            wakes: WakePacer::default(),
             privacy_snapshot: false,
             privacy_reveal_at: None,
             privacy_attempts: 0,

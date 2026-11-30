@@ -71,20 +71,25 @@ impl Pace {
     }
 }
 
+/// Whether a download error names this HTTP status, in either of the
+/// library's spellings: `status: 403` in a plain message, or
+/// `http_status: Some(403)` in its `MediaFailure` diagnostic (#888).
+fn names_status(error: &str, code: u16) -> bool {
+    error.contains(&format!("status: {code}"))
+        || error.contains(&format!("http_status: Some({code})"))
+}
+
 /// Whether a download error is the server's rate limit.
 pub(super) fn rate_limited(error: &str) -> bool {
-    error.contains("rate-overlimit") || error.contains("code=429") || error.contains("status: 429")
+    error.contains("rate-overlimit") || error.contains("code=429") || names_status(error, 429)
 }
 
 /// Whether a download error means the file is gone from the servers, so
 /// asking again soon cannot help.
 pub(super) fn gone(error: &str) -> bool {
-    // The library writes either "status: 403" or, for a CDN refusal,
-    // "MediaFailure { .. http_status: Some(403) .. }".
-    ["403", "404", "410"].iter().any(|code| {
-        error.contains(&format!("status: {code}"))
-            || error.contains(&format!("http_status: Some({code})"))
-    })
+    [403, 404, 410]
+        .iter()
+        .any(|&code| names_status(error, code))
 }
 
 #[cfg(test)]

@@ -660,12 +660,12 @@ fn tabular_family(weight: fastframe_fonts::Weight) -> egui::FontFamily {
 pub fn install(ctx: &egui::Context) {
     install_fonts(ctx);
     egui_extras::install_image_loaders(ctx);
-    // Message photos, scaled to the bubble on threads of their own. Added
-    // after egui's loaders, so it is asked first.
-    crate::picture_loader::install(ctx);
     // Served by a loader that never forgets them, so `reduce_texture_memory`
     // below cannot leave an icon drawn at two sizes without bytes.
     fastframe_icons::install::<Icon>(ctx);
+    // ZFPlus: message photos, scaled to the bubble on threads of their own.
+    // Added after egui's loaders, so it is asked first.
+    crate::picture_loader::install(ctx);
     // The drawn caption buttons' fallback glyphs.
     fastframe_titlebar::install(ctx);
     // Drop the raw bytes and the decoded pixels once a texture is on the GPU.
@@ -887,7 +887,7 @@ pub fn reinstall_fonts(ctx: &egui::Context) {
         let Some(copy) = fonts
             .font_data
             .values()
-            .min_by_key(|data| data.font.len())
+            .min_by_key(|data| AsRef::<[u8]>::as_ref(&*data.font).len())
             .cloned()
         else {
             return;

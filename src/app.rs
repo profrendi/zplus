@@ -4390,6 +4390,8 @@ impl App {
     }
 
     fn handle_events(&mut self) {
+        // ZFPlus: measured apart when diagnostics record.
+        let _scope = crate::prof::scope("backend events");
         let mut removed = Vec::new();
         let mut deferred = Vec::new();
         let real_active = self.active;
@@ -8185,6 +8187,10 @@ impl App {
         let mut actions = std::mem::take(&mut self.actions);
         while !actions.is_empty() {
             for action in actions.drain(..) {
+                // ZFPlus: a file opened is the last the storage limit removes.
+                if let Action::OpenFile(path) = &action {
+                    crate::plus_storage::touch(path);
+                }
                 self.apply(action, ctx);
                 self.record_location();
             }
@@ -8995,7 +9001,6 @@ impl App {
                 }
             }
             Action::OpenFile(path) => {
-                crate::plus_storage::touch(&path);
                 let allowed = crate::safety::can_open_attachment(&path);
                 if allowed && matches!(path.try_exists(), Ok(false)) {
                     self.attachment_missing(path);
@@ -11605,10 +11610,7 @@ impl App {
         self.handle_notification_opens();
         // Before this frame's pages: a reader who moved on ends the wait.
         self.end_pending_follow(ctx);
-        {
-            let _scope = crate::prof::scope("backend events");
-            self.handle_events();
-        }
+        self.handle_events();
         for uri in std::mem::take(&mut self.stale_images) {
             crate::image_cache::forget(ctx, &uri);
         }
@@ -11633,16 +11635,6 @@ impl App {
         self.request_attention(ctx);
     }
 
-    /// Starts or stops the diagnostics recording to follow its switch in
-    /// Settings. Here, on the interface thread, which it measures apart.
-    fn sync_diagnostics(&self) {
-        let wanted = self.settings.plus.diagnostics && !cfg!(test);
-        if wanted != crate::prof::enabled() {
-            let dir = self.dirs.diagnostics();
-            crate::prof::set(wanted.then_some(dir.as_path()));
-        }
-    }
-
     /// Answers the system's sleep and wake. Every account reconnects its link
     /// after a wake (Linux and Windows report it; macOS does not yet, so
     /// there the worker's link watch notices the sleep on its own). Settings
@@ -11664,6 +11656,16 @@ impl App {
                     }
                 }
             }
+        }
+    }
+
+    /// Starts or stops the diagnostics recording to follow its switch in
+    /// Settings. Here, on the interface thread, which it measures apart.
+    fn sync_diagnostics(&self) {
+        let wanted = self.settings.plus.diagnostics && !cfg!(test);
+        if wanted != crate::prof::enabled() {
+            let dir = self.dirs.diagnostics();
+            crate::prof::set(wanted.then_some(dir.as_path()));
         }
     }
 

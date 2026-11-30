@@ -57,12 +57,12 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
 
 /// An updater on the proxy-aware reqwest client.
 pub fn updater() -> anyhow::Result<Updater> {
-    if PLUS_REPOSITORY.is_none() && !cfg!(test) {
-        anyhow::bail!("This ZFPlus build has no update channel");
-    }
     let mut builder = reqwest::blocking::Client::builder();
     if let Some(proxy) = crate::proxy::reqwest_proxy() {
         builder = builder.proxy(proxy);
+    }
+    if PLUS_REPOSITORY.is_none() && !cfg!(test) {
+        anyhow::bail!("This ZFPlus build has no update channel");
     }
     Ok(Updater::new(CONFIG, ReqwestTransport::new(builder)?))
 }

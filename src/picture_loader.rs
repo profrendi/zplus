@@ -75,14 +75,34 @@ fn covering(width: u32, height: u32, cover: [u32; 2]) -> [u32; 2] {
     ]
 }
 
+/// The longest side a photo may have, far above any real one.
+const MAX_SIDE: u32 = 30_000;
+
+/// What decoding one photo may reserve: the `image` crate's own default,
+/// which `DynamicImage::from_decoder` alone would not apply.
+fn limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_SIDE);
+    limits.max_image_height = Some(MAX_SIDE);
+    limits.max_alloc = Some(512 * 1024 * 1024);
+    limits
+}
+
 /// Decodes `path`, upright as its EXIF says, scaled to cover `cover`. The
 /// image keeps the file's own size as its source size.
 fn decode(path: &Path, cover: [u32; 2]) -> std::result::Result<ColorImage, String> {
     use image::{DynamicImage, ImageDecoder, ImageReader};
-    let reader = ImageReader::open(path)
+    let mut reader = ImageReader::open(path)
         .and_then(ImageReader::with_guessed_format)
         .map_err(|error| error.to_string())?;
+    // A photo declaring absurd dimensions is refused before any buffer is
+    // reserved, as ZapFast's own loaders bound theirs.
+    reader.limits(limits());
     let mut decoder = reader.into_decoder().map_err(|error| error.to_string())?;
+    let (width, height) = decoder.dimensions();
+    if width.max(height) > MAX_SIDE {
+        return Err(format!("{width}x{height} is larger than a photo can be"));
+    }
     let orientation = decoder.orientation().map_err(|error| error.to_string())?;
     let mut picture = DynamicImage::from_decoder(decoder).map_err(|error| error.to_string())?;
     picture.apply_orientation(orientation);

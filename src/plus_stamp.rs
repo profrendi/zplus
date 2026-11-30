@@ -288,7 +288,10 @@ fn built_in() -> Arc<Vec<u8>> {
             .font_data
             .get("Ubuntu-Light")
             .or_else(|| definitions.font_data.values().next());
-        Arc::new(data.map(|data| data.font.to_vec()).unwrap_or_default())
+        Arc::new(
+            data.map(|data| AsRef::<[u8]>::as_ref(&*data.font).to_vec())
+                .unwrap_or_default(),
+        )
     })
     .clone()
 }

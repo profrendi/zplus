@@ -418,15 +418,27 @@ fn translate(text: &str, target: &str) -> anyhow::Result<String> {
         builder = builder.proxy(proxy);
     }
     let client = builder.build()?;
-    let response = client
-        .post("https://translate.googleapis.com/translate_a/single")
-        .query(&[
+    let address = reqwest::Url::parse_with_params(
+        "https://translate.googleapis.com/translate_a/single",
+        &[
             ("client", "gtx"),
             ("sl", "auto"),
             ("tl", target),
             ("dt", "t"),
-        ])
-        .form(&[("q", text)])
+        ],
+    )?;
+    // The text goes in the body, form encoded, so a long message fits.
+    let body = reqwest::Url::parse_with_params("https://form.invalid/", &[("q", text)])?
+        .query()
+        .unwrap_or_default()
+        .to_owned();
+    let response = client
+        .post(address)
+        .header(
+            reqwest::header::CONTENT_TYPE,
+            "application/x-www-form-urlencoded",
+        )
+        .body(body)
         .send()?
         .error_for_status()?;
     let value: serde_json::Value = serde_json::from_str(&response.text()?)?;
