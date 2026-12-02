@@ -19,13 +19,25 @@ use crate::model::{Action, Chat, ChatKind, Contact};
 /// One person a picker offers, with what its row shows worked out once.
 pub(crate) struct Person {
     pub(crate) id: String,
-    pub(crate) name: String,
+    /// The name, or `None` for a number with no name: that is written out
+    /// only for the rows in view, as formatting twelve thousand numbers
+    /// took a large part of a second.
+    named: Option<String>,
     /// `name` as searches compare it.
     key: String,
     /// The number's digits.
     digits: String,
     /// Saved with a name in the phone's contacts.
     saved: bool,
+}
+
+impl Person {
+    /// The name shown: the person's, or their number as WhatsApp writes it.
+    pub(crate) fn name(&self) -> String {
+        self.named
+            .clone()
+            .unwrap_or_else(|| crate::util::phone(&self.digits))
+    }
 }
 
 /// A list unused this long is built afresh, so a contact renamed while no
@@ -58,7 +70,7 @@ struct Forwardable {
     needle: String,
     chats: usize,
     used: Instant,
-    list: Rc<Vec<(String, String)>>,
+    list: Rc<Vec<(String, Option<String>)>>,
 }
 
 thread_local! {
@@ -110,23 +122,28 @@ fn everyone(app: &App) -> (Rc<Vec<Person>>, usize) {
     })
 }
 
-/// The name WhatsApp shows for `id` when it has no chat here: the saved
-/// name, else the profile name with a tilde, else the number. As
-/// `App::display_name` has it, without looking for a chat.
-fn name_without_chat(contact: Option<&Contact>, digits: &str) -> String {
+/// The name WhatsApp shows for a person, as `App::display_name` has it,
+/// without the number it falls back to: the saved name, else the profile
+/// name with a tilde, else a name their chat was filed with that is not
+/// just a number. `None` means the number is the name.
+fn name_of(contact: Option<&Contact>, chat: Option<&Chat>) -> Option<String> {
     if let Some(saved) = contact
         .and_then(|contact| contact.full_name.as_deref())
         .filter(|name| !name.is_empty())
     {
-        return saved.to_owned();
+        return Some(saved.to_owned());
     }
     if let Some(called) = contact
         .and_then(|contact| contact.push_name.as_deref())
         .filter(|name| !name.is_empty())
     {
-        return format!("~{called}");
+        return Some(format!("~{called}"));
     }
-    crate::util::phone(digits)
+    let number =
+        |c: char| c.is_ascii_digit() || matches!(c, '+' | ' ' | '(' | ')' | '-' | '\u{2219}');
+    chat.map(|chat| chat.name.as_str())
+        .filter(|name| !name.is_empty() && !name.chars().all(number))
+        .map(str::to_owned)
 }
 
 fn build(app: &App) -> Vec<Person> {
@@ -153,15 +170,14 @@ fn build(app: &App) -> Vec<Person> {
         if chat.is_some_and(|chat| chat.locked) {
             continue;
         }
-        let contact = app.contacts.get(id);
-        let name = match chat {
-            Some(chat) => app.chat_title(chat),
-            None => name_without_chat(contact, digits),
-        };
+        let named = name_of(app.contacts.get(id), chat);
         people.push(Person {
             id: id.to_owned(),
-            key: crate::util::search_key(&name),
-            name,
+            key: match &named {
+                Some(name) => crate::util::search_key(name),
+                None => format!("+{digits}"),
+            },
+            named,
             digits: digits.to_owned(),
             saved: super::dialogs::is_saved(app, id),
         });
@@ -285,7 +301,7 @@ pub(crate) fn choices(app: &App, needle: &str, filter: u8) -> Rc<Vec<Contact>> {
                     .cloned()
                     .unwrap_or_else(|| Contact {
                         id: person.id.clone(),
-                        full_name: Some(person.name.clone()),
+                        full_name: Some(person.name()),
                         ..Default::default()
                     })
             })
@@ -306,25 +322,26 @@ pub(crate) fn choices(app: &App, needle: &str, filter: u8) -> Rc<Vec<Contact>> {
 /// out for the rows in view only). A click opens their chat.
 pub(crate) fn row(app: &mut App, ui: &mut egui::Ui, person: &Person, selected: bool) {
     let detail = crate::util::phone(&person.digits);
-    if super::chats::person_row(app, ui, &person.id, &person.name, Some(&detail), selected)
-        .clicked()
-    {
+    let name = person.name();
+    if super::chats::person_row(app, ui, &person.id, &name, Some(&detail), selected).clicked() {
         app.actions.push(Action::StartChat {
             id: person.id.clone(),
-            name: person.name.clone(),
+            name,
             dismiss_dialog: true,
         });
     }
 }
 
-/// Forward's chats for `needle`, newest first, as (id, title) pairs:
-/// those `offered` accepts given the chat and its title. Worked out once
-/// for each search, not on every frame.
+/// Forward's chats for `needle`, newest first, as (id, title) pairs, the
+/// title `None` for a number with no name (`shown_title` writes it out for
+/// the rows in view): those `offered` accepts given the chat and its title
+/// (a nameless number's as `+digits`). Worked out once for each search,
+/// not on every frame.
 pub(crate) fn forward_chats(
     app: &App,
     needle: &str,
     offered: impl Fn(&Chat, &str) -> bool,
-) -> Rc<Vec<(String, String)>> {
+) -> Rc<Vec<(String, Option<String>)>> {
     FORWARD.with(|forward| {
         let mut forward = forward.borrow_mut();
         if let Some(kept) = forward.as_mut().filter(|kept| {
@@ -336,11 +353,27 @@ pub(crate) fn forward_chats(
             kept.used = Instant::now();
             return Rc::clone(&kept.list);
         }
-        let mut chats: Vec<(&Chat, String)> = app
+        let mut chats: Vec<(&Chat, Option<String>)> = app
             .chats
             .iter()
-            .map(|chat| (chat, app.chat_title(chat)))
-            .filter(|(chat, title)| offered(chat, title))
+            .map(|chat| {
+                let person = chat.kind == ChatKind::Direct
+                    && app.me.as_deref() != Some(chat.id.as_str())
+                    && crate::model::phone_of(&chat.id).is_some();
+                let title = if person {
+                    name_of(app.contacts.get(&chat.id), Some(chat))
+                } else {
+                    Some(app.chat_title(chat))
+                };
+                (chat, title)
+            })
+            .filter(|(chat, title)| match title {
+                Some(title) => offered(chat, title),
+                None => offered(
+                    chat,
+                    &format!("+{}", crate::model::phone_of(&chat.id).unwrap_or_default()),
+                ),
+            })
             .collect();
         chats.sort_by_key(|(chat, _)| std::cmp::Reverse(chat.last_activity));
         let list = Rc::new(
@@ -357,6 +390,15 @@ pub(crate) fn forward_chats(
             list: Rc::clone(&list),
         });
         list
+    })
+}
+
+/// A Forward row's title: the chat's, or its number written out.
+pub(crate) fn shown_title(id: &str, title: &Option<String>) -> String {
+    title.clone().unwrap_or_else(|| {
+        crate::model::phone_of(id)
+            .map(crate::util::phone)
+            .unwrap_or_default()
     })
 }
 
@@ -538,7 +580,7 @@ mod tests {
         assert!(
             (0..profile.len())
                 .filter_map(|index| profile.get(index))
-                .any(|person| person.name == "~Profile 3")
+                .any(|person| person.name() == "~Profile 3")
         );
     }
 
@@ -559,7 +601,7 @@ mod tests {
         assert!(
             groups
                 .iter()
-                .all(|(_, title)| title.starts_with("Group 29"))
+                .all(|(id, title)| super::shown_title(id, title).starts_with("Group 29"))
         );
         assert_eq!(groups.len(), 11, "Group 29 and Group 290 to 299");
     }

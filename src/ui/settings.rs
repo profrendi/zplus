@@ -1643,7 +1643,11 @@ fn app_lock_rows(app: &App, privacy: &mut Section) {
         );
         privacy.row(
             "Lock when inactive",
-            "Locks ZFPlus when another window has been in front this long. Use − and + to pick 1 to 10 minutes; below 1 turns it off.",
+            if cfg!(windows) {
+                "Locks ZFPlus when nobody has used the keyboard or mouse on this computer this long; working in another app keeps it open. Use − and + to pick 1 to 10 minutes; below 1 turns it off."
+            } else {
+                "Locks ZFPlus when another window has been in front this long. Use − and + to pick 1 to 10 minutes; below 1 turns it off."
+            },
             move |ui, app| {
                 let minutes = app.settings.plus.lock_inactive_minutes.min(10);
                 let mut changed = None;

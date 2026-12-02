@@ -3255,6 +3255,22 @@ impl Worker {
     /// so it can connect as soon as the network is back instead of waiting
     /// out WhatsApp's backoff. See `link_nudge`.
     fn nudge_link(&mut self) {
+        // A login that reached the server and never finished (an office
+        // network still coming up at sign-in) waits for nothing: dial again.
+        let stuck = matches!(self.status, LinkStatus::Connecting)
+            && self
+                .client
+                .as_ref()
+                .is_some_and(|client| client.is_socket_connected());
+        if self.link_nudge.connecting_too_long(Instant::now(), stuck)
+            && let Some(client) = self.client.clone()
+        {
+            log::info!(
+                "link: still connecting after {} s, dialling again",
+                link_nudge::CONNECTING_LIMIT.as_secs()
+            );
+            tokio::spawn(async move { client.reconnect_immediately().await });
+        }
         let waiting = self.link_waiting();
         let failures = self
             .client
@@ -5563,7 +5579,14 @@ impl Worker {
             // ZFPlus: whose statuses the phone muted, for Status's Muted.
             E::UserStatusMuteUpdate(update) => {
                 let sender = self.canonical(&update.jid);
-                let _ = self.archive.plus_set_status_muted(&sender, update.muted);
+                // ZFPlus: under every id the person is known by, so an unmute
+                // filed under their privacy id clears a mute filed under the
+                // number, and the other way round.
+                self.plus_set_status_muted_everywhere(
+                    &sender,
+                    &update.jid.to_string(),
+                    update.muted,
+                );
                 // The id the phone files it under, to write back the same.
                 let _ = self.archive.set_meta(
                     &format!("plus_status_mute_jid:{sender}"),

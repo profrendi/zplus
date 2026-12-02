@@ -1049,9 +1049,9 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown, window: f32, photo: 
     // as WhatsApp Web shows them, and View all opens the search list.
     let row_height = 58.0;
     let _ = (window, photo);
-    // ZFPlus: the first ten, then 50 more with each Show more.
-    let shown_id = egui::Id::new(("plus-members-shown", id));
-    let shown: usize = ui.data(|data| data.get_temp(shown_id)).unwrap_or(10);
+    // ZFPlus: the first twenty, in the panel as it scrolls, and Show all
+    // under them opens every member in a list in the middle of the window.
+    let shown: usize = 20;
     let rows = (members.len().min(shown) as f32).max(1.0);
     let mut open = None;
     // `show_rows` reads the spacing from outside its closure.
@@ -1061,7 +1061,7 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown, window: f32, photo: 
         .max_height(row_height * rows)
         .scroll_source(egui::scroll_area::ScrollSource::NONE)
         .auto_shrink([false, true])
-        .show_rows(ui, row_height, members.len(), |ui, range| {
+        .show_rows(ui, row_height, members.len().min(shown), |ui, range| {
             for (member, name) in &members[range] {
                 let (rect, response) = ui.allocate_exact_size(
                     egui::vec2(ui.available_width(), row_height),
@@ -1209,16 +1209,16 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown, window: f32, photo: 
         });
     if members.len() > shown {
         ui.add_space(4.0);
-        let more = ui.add(
+        let all = ui.add(
             egui::Button::new(
-                egui::RichText::new(format!("Show more ({} more)", members.len() - shown))
+                egui::RichText::new(format!("Show all ({})", members.len()))
                     .color(palette.accent)
                     .size(14.0),
             )
             .frame(false),
         );
-        if more.clicked() {
-            ui.data_mut(|data| data.insert_temp(shown_id, shown + 50));
+        if all.clicked() {
+            ui.data_mut(|data| data.insert_temp(member_search_id(), id.to_owned()));
         }
     }
     app.info_members = Some((id.to_owned(), members));
@@ -2290,7 +2290,7 @@ fn member_search(app: &mut App, ctx: &egui::Context, group: &str, members: &[(St
         .into_iter()
         .map(|(_, id, name, second)| (id, name, second))
         .collect();
-    let title = crate::i18n::gettext(app.locale, "Search members");
+    let title = format!("{} members", rows.len());
     if let Some(member) = super::plus_pages::list_popup(app, ctx, member_search_id(), &title, &rows)
     {
         app.actions.push(Action::OpenChat(member));

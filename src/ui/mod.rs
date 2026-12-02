@@ -600,6 +600,11 @@ const BANNER_MIN_CONTENT: f32 = 320.0;
 fn banner(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let update = app.update.clone();
+    // ZFPlus: Retry for a link that has been connecting a while, too.
+    let slow = crate::plus::connecting_slowly(
+        ui.ctx(),
+        matches!(app.link, LinkStatus::Starting | LinkStatus::Connecting),
+    );
     let (icon, text, color, retry, download) = match &app.link {
         LinkStatus::Connected if app.syncing => (
             Icon::Refresh,
@@ -630,7 +635,7 @@ fn banner(app: &mut App, ui: &mut egui::Ui) {
             Icon::Refresh,
             crate::i18n::gettext(app.locale, "Connecting to WhatsApp…").into_owned(),
             palette.secondary,
-            false,
+            slow,
             None,
         ),
         LinkStatus::Disconnected { reason } => (

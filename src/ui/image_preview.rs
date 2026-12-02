@@ -320,6 +320,22 @@ fn header(
                 {
                     actions.push(Action::OpenFile(path.to_owned()));
                 }
+                // ZFPlus: the folder the file is kept in, where the window
+                // leaves the title its room (the message's menu has it too).
+                if let Some(folder) = path.parent()
+                    && ui.ctx().content_rect().width() >= 520.0
+                    && theme::icon_button(
+                        ui,
+                        Icon::FolderOpen,
+                        18.0,
+                        palette.secondary,
+                        palette.text,
+                        "Show in folder",
+                    )
+                    .clicked()
+                {
+                    actions.push(Action::OpenFolder(folder.to_path_buf()));
+                }
                 let copy_hint = format!(
                     "{} ({})",
                     crate::i18n::gettext(app.locale, "Copy image"),

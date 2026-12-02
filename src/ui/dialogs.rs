@@ -599,7 +599,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
     {
         app.actions.push(Action::StartChat {
             id: person.id.clone(),
-            name: person.name.clone(),
+            name: person.name(),
             dismiss_dialog: true,
         });
     }
@@ -879,6 +879,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
         .show_rows(ui, row_height, chats.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for (id, title) in &chats[range] {
+                let title = &super::plus_contacts::shown_title(id, title);
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(ui.available_width(), row_height), Sense::click());
                 theme::reveal_focus(&response);

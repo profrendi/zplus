@@ -36,8 +36,15 @@ pub(super) const MIN_GAP: Duration = Duration::from_secs(15);
 /// more than two.
 pub(super) const RETRY_EVERY: Duration = Duration::from_secs(120);
 
+/// Longest a link may sit in "Connecting" with its socket open (the server
+/// reached, the login never finished) before it is dropped and dialled
+/// again: a working login takes seconds.
+pub(super) const CONNECTING_LIMIT: Duration = Duration::from_secs(90);
+
 #[derive(Debug, Default)]
 pub(super) struct LinkNudge {
+    /// ZFPlus: since when the link has been connecting with its socket open.
+    connecting_since: Option<Instant>,
     probing: bool,
     last_probe: Option<Instant>,
     /// What the previous probe found.
@@ -46,6 +53,22 @@ pub(super) struct LinkNudge {
 }
 
 impl LinkNudge {
+    /// Whether a link `stuck` connecting with its socket open has been so
+    /// for `CONNECTING_LIMIT`: then it is time to dial again, and the
+    /// count starts over.
+    pub(super) fn connecting_too_long(&mut self, now: Instant, stuck: bool) -> bool {
+        if !stuck {
+            self.connecting_since = None;
+            return false;
+        }
+        let since = *self.connecting_since.get_or_insert(now);
+        if now.saturating_duration_since(since) >= CONNECTING_LIMIT {
+            self.connecting_since = None;
+            return true;
+        }
+        false
+    }
+
     /// Whether to start a probe now. `waiting` says the link is down and the
     /// library is trying to bring it back; `failures` is its count of failed
     /// attempts in a row.
@@ -54,6 +77,7 @@ impl LinkNudge {
             // A connected link starts the next outage from scratch.
             *self = Self {
                 probing: self.probing,
+                connecting_since: self.connecting_since,
                 ..Self::default()
             };
             return false;
@@ -177,5 +201,20 @@ mod tests {
         nudge.should_probe(start + S, false, 0);
         assert!(nudge.should_probe(start + 2 * S, true, 5));
         assert!(nudge.probed(start + 3 * S, true, true), "a new outage");
+    }
+
+    #[test]
+    fn a_login_that_never_finishes_is_dialled_again_after_the_limit() {
+        let start = Instant::now();
+        let mut nudge = LinkNudge::default();
+        assert!(!nudge.connecting_too_long(start, true));
+        // The probe's bookkeeping for a socket that is open keeps the count.
+        nudge.should_probe(start + S, false, 0);
+        assert!(!nudge.connecting_too_long(start + CONNECTING_LIMIT - S, true));
+        assert!(nudge.connecting_too_long(start + CONNECTING_LIMIT, true));
+        // Counted afresh after that, and dropped once connected.
+        assert!(!nudge.connecting_too_long(start + CONNECTING_LIMIT + S, true));
+        assert!(!nudge.connecting_too_long(start + 2 * CONNECTING_LIMIT, false));
+        assert!(!nudge.connecting_too_long(start + 3 * CONNECTING_LIMIT, true));
     }
 }

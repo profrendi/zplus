@@ -239,6 +239,49 @@ pub(crate) fn viewer_title(app: &App, message: &str) -> Option<String> {
     Some(about(app, item))
 }
 
+/// A download finished. The gallery's own copy of the item learns its file,
+/// so its cell shows the picture sharp at once; an item the gallery was
+/// opening goes to the viewer, or a toast says why it could not download.
+pub(crate) fn media_arrived(
+    app: &mut App,
+    chat: &str,
+    id: &str,
+    card: Option<usize>,
+    result: &Result<std::path::PathBuf, String>,
+) {
+    if card.is_some() {
+        return;
+    }
+    if let Ok(path) = result
+        && let Some((_, items, _)) = app.plus_gallery.as_mut()
+    {
+        for item in items
+            .iter_mut()
+            .filter(|item| item.chat == chat && item.id == id)
+        {
+            if let Some(media) = item.content.media_mut() {
+                media.path = Some(path.clone());
+                media.state = crate::model::MediaState::Idle;
+            }
+        }
+    }
+    let opening = app
+        .plus_gallery_pending
+        .as_ref()
+        .is_some_and(|(pending_chat, pending)| pending_chat == chat && pending == id);
+    if !opening {
+        return;
+    }
+    app.plus_gallery_pending = None;
+    match result {
+        Ok(path) => app.actions.push(view_action(chat, id, path)),
+        Err(error) => {
+            crate::plus_info!(target: "plus:gallery", "an item could not download");
+            app.toast(format!("Could not download: {error}"));
+        }
+    }
+}
+
 /// Opens an item: in the viewer when downloaded, else downloading first.
 fn open(app: &mut App, item: &Message) {
     match item.content.media().and_then(|media| media.path.clone()) {
@@ -285,6 +328,32 @@ fn cell_view(
     if clicked {
         open(app, item);
     }
+    // Right click: open it, see it in its chat, or its file's folder.
+    let file = item
+        .content
+        .media()
+        .and_then(|media| media.path.clone())
+        .filter(|path| path.exists());
+    response.context_menu(|ui| {
+        let palette = app.palette;
+        if super::widgets::menu_item(ui, &palette, Some(Icon::Image), "Open") {
+            open(app, item);
+            ui.close();
+        }
+        if super::widgets::menu_item(ui, &palette, Some(Icon::MessageCircle), "Go to message") {
+            app.actions.push(Action::OpenMessage {
+                chat: item.chat.clone(),
+                message: item.id.clone(),
+            });
+            ui.close();
+        }
+        if let Some(folder) = file.as_ref().and_then(|path| path.parent())
+            && super::widgets::menu_item(ui, &palette, Some(Icon::FolderOpen), "Show in folder")
+        {
+            app.actions.push(Action::OpenFolder(folder.to_path_buf()));
+            ui.close();
+        }
+    });
 }
 
 fn document_row(app: &mut App, ui: &mut egui::Ui, item: &Message) {

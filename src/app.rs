@@ -6681,18 +6681,9 @@ impl App {
         card: Option<usize>,
         result: Result<PathBuf, String>,
     ) {
-        // ZFPlus: a gallery item that was downloading opens in the viewer.
-        if self
-            .plus_gallery_pending
-            .as_ref()
-            .is_some_and(|(pending_chat, pending)| pending_chat == chat && pending == id)
-        {
-            self.plus_gallery_pending = None;
-            if let Ok(path) = &result {
-                self.actions
-                    .push(crate::ui::plus_gallery::view_action(chat, id, path));
-            }
-        }
+        // ZFPlus: the gallery's copy learns its file; one it was opening
+        // shows in the viewer, or says why it could not download.
+        crate::ui::plus_gallery::media_arrived(self, chat, id, card, &result);
         if card.is_none()
             && let Some(progress) = self.download_progress.get_mut(chat)
         {
@@ -11917,6 +11908,7 @@ impl App {
             focused && !self.window_hidden,
             plus.lock_on_minimize,
             plus.lock_inactive_minutes,
+            crate::plus::system_idle(),
         ) {
             Ok(true) => self.lock_app(),
             Ok(false) => {}

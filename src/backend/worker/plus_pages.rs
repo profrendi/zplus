@@ -297,10 +297,83 @@ impl Worker {
         }
     }
 
+    /// The other ids `sender` is known by: its number for a privacy id
+    /// (`@lid`), its privacy ids for a number.
+    fn plus_status_aliases(&self, sender: &str) -> Vec<String> {
+        let bare = |id: &str| {
+            id.split('@')
+                .next()
+                .unwrap_or(id)
+                .split(':')
+                .next()
+                .unwrap_or(id)
+                .to_owned()
+        };
+        let user = bare(sender);
+        self.archive
+            .lids()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(lid, pn)| {
+                if bare(&lid) == user {
+                    Some(pn)
+                } else if bare(&pn) == user {
+                    Some(lid)
+                } else {
+                    None
+                }
+            })
+            .filter(|other| other != sender)
+            .collect()
+    }
+
+    /// Mutes or unmutes `sender`'s status under every id they are known
+    /// by, the phone's own (`filed`) included.
+    pub(super) fn plus_set_status_muted_everywhere(&self, sender: &str, filed: &str, muted: bool) {
+        let mut ids = vec![sender.to_owned(), filed.to_owned()];
+        ids.extend(self.plus_status_aliases(sender));
+        ids.extend(self.plus_status_aliases(filed));
+        ids.sort();
+        ids.dedup();
+        for id in ids {
+            let _ = self.archive.plus_set_status_muted(&id, muted);
+        }
+    }
+
     pub(super) fn emit_statuses(&self) {
         let me = self.me();
         let seen = self.archive.plus_seen_statuses().unwrap_or_default();
         let muted = self.archive.plus_muted_status_senders().unwrap_or_default();
+        // A mute filed under a person's other id counts too.
+        let lids = self.archive.lids().unwrap_or_default();
+        let bare = |id: &str| {
+            id.split('@')
+                .next()
+                .unwrap_or(id)
+                .split(':')
+                .next()
+                .unwrap_or(id)
+                .to_owned()
+        };
+        let muted_users: std::collections::HashSet<String> = muted
+            .iter()
+            .flat_map(|id| {
+                let user = bare(id);
+                let others: Vec<String> = lids
+                    .iter()
+                    .filter_map(|(lid, pn)| {
+                        if bare(lid) == user {
+                            Some(bare(pn))
+                        } else if bare(pn) == user {
+                            Some(bare(lid))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                std::iter::once(user).chain(others)
+            })
+            .collect();
         let deleted = self.archive.plus_deleted_statuses().unwrap_or_default();
         let mut views = self.archive.plus_status_views().unwrap_or_default();
         let statuses = self
@@ -312,7 +385,7 @@ impl Worker {
                 let message = wa::Message::decode_from_slice(&raw).ok()?;
                 let mut post = status_post(id, sender.clone(), timestamp, &message, sender == me);
                 post.seen = seen.contains(&post.id);
-                post.muted = muted.contains(&sender);
+                post.muted = muted.contains(&sender) || muted_users.contains(&bare(&sender));
                 post.deleted = deleted.contains(&post.id);
                 if post.mine {
                     post.views = views.remove(&post.id).unwrap_or_default();
@@ -1105,7 +1178,7 @@ impl Worker {
     /// Mutes someone's status updates here at once, and on the phone
     /// through the `user_status_mute` app-state action.
     fn plus_mute_status(&mut self, sender: String, muted: bool) {
-        let _ = self.archive.plus_set_status_muted(&sender, muted);
+        self.plus_set_status_muted_everywhere(&sender, &sender, muted);
         self.emit_statuses();
         let Some(client) = self.client.clone() else {
             crate::plus_warn!(target: "plus:status", "status mute kept here only: not connected");

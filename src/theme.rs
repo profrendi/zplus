@@ -915,6 +915,8 @@ fastframe_icons::icons! {
         directory: "../assets/icons/",
         Archive => "archive",
         Leaf => "leaf",
+        // ZFPlus: a picture's folder, from the viewer and the gallery.
+        FolderOpen => "folder-open",
         ArrowDown => "arrow-down",
         // ZFPlus: the profile's username.
         AtSign => "at-sign",
