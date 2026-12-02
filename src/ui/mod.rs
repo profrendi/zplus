@@ -28,6 +28,7 @@ pub mod picker;
 pub mod plus_about;
 pub mod plus_calls;
 pub mod plus_community;
+pub mod plus_contacts;
 pub mod plus_gallery;
 pub mod plus_group;
 pub mod plus_new_chat;
