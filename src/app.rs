@@ -11897,18 +11897,17 @@ impl App {
         {
             return;
         }
-        let (minimized, focused) = ctx.input(|input| {
+        let (minimized, interacted) = ctx.input(|input| {
             (
                 input.viewport().minimized == Some(true),
-                input.viewport().focused != Some(false),
+                input.events.iter().any(is_user_input),
             )
         });
         match crate::plus::away_lock_due(
             minimized || self.window_hidden,
-            focused && !self.window_hidden,
+            interacted && !self.window_hidden,
             plus.lock_on_minimize,
             plus.lock_inactive_minutes,
-            crate::plus::system_idle(),
         ) {
             Ok(true) => self.lock_app(),
             Ok(false) => {}

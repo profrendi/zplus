@@ -42,8 +42,8 @@ pub struct PlusSettings {
     /// is minimized or closed to the tray.
     #[serde(alias = "lock_when_away")]
     pub lock_on_minimize: bool,
-    /// Lock it once nobody has used the keyboard or mouse (Windows), or
-    /// another window has been in front, this many minutes
+    /// Lock it once nothing has been done in its window (no key, click,
+    /// scroll or pointer movement over it) this many minutes
     /// (1 to 10); 0 leaves this off.
     pub lock_inactive_minutes: u8,
     /// Download a new ZFPlus release by itself, install it and restart
@@ -1198,85 +1198,60 @@ pub fn blur_bubble(ui: &egui::Ui, palette: &crate::theme::Palette, rect: Rect, o
 // ---------------------------------------------------------------------------
 // Lock when away.
 
+/// When ZFPlus's window last had input, for Lock when inactive.
 static AWAY_SINCE: LazyLock<Mutex<Option<std::time::Instant>>> = LazyLock::new(|| Mutex::new(None));
 
 /// Whether the app should lock now: at once when minimized or hidden (with
-/// `on_minimize`), or after `inactive_minutes` (0 = never) of inactivity.
-/// Where the system says how long its keyboard and mouse have been left
-/// (`system_idle`, Windows), inactivity is that: someone working in another
-/// app is still there. Elsewhere it is another window being in front. `Err`
-/// asks to be called again after that long.
+/// `on_minimize`), or once nothing has been done in ZFPlus's window for
+/// `inactive_minutes` (0 = never). `interacted` says this frame had input
+/// in the window: a key, a click, a scroll or the pointer moving over it,
+/// focused or not (Windows scrolls the window under the pointer without
+/// focusing it, which counted as away before). `Err` asks to be called
+/// again after that long.
 pub fn away_lock_due(
     minimized_or_hidden: bool,
-    focused: bool,
+    interacted: bool,
     on_minimize: bool,
     inactive_minutes: u8,
-    system_idle: Option<std::time::Duration>,
 ) -> Result<bool, std::time::Duration> {
-    let mut since = AWAY_SINCE.lock().unwrap_or_else(|p| p.into_inner());
+    let mut last = AWAY_SINCE.lock().unwrap_or_else(|p| p.into_inner());
     if minimized_or_hidden && on_minimize {
-        *since = None;
+        *last = None;
         return Ok(true);
     }
     if inactive_minutes == 0 {
-        *since = None;
+        *last = None;
         return Ok(false);
     }
     let limit = std::time::Duration::from_secs(u64::from(inactive_minutes.min(10)) * 60);
-    if let Some(idle) = system_idle {
-        *since = None;
-        return if idle >= limit {
-            Ok(true)
-        } else {
-            // A second more, so the check after the wait finds it due.
-            Err(limit - idle + std::time::Duration::from_secs(1))
-        };
+    // The last input, kept from the frame it came in, so the count runs
+    // from then even when no frame is drawn in between.
+    if interacted {
+        *last = Some(std::time::Instant::now());
+        return Err(limit);
     }
-    if focused {
-        *since = None;
-        return Ok(false);
-    }
-    let started = *since.get_or_insert_with(std::time::Instant::now);
-    let elapsed = started.elapsed();
+    let since = *last.get_or_insert_with(std::time::Instant::now);
+    let elapsed = since.elapsed();
     if elapsed >= limit {
-        *since = None;
+        *last = None;
         Ok(true)
     } else {
         Err(limit - elapsed)
     }
 }
 
-/// How long the keyboard and mouse have been left on this computer, where
-/// the system says (Windows); `None` elsewhere.
-pub fn system_idle() -> Option<std::time::Duration> {
-    #[cfg(windows)]
-    {
-        #[repr(C)]
-        struct LastInputInfo {
-            size: u32,
-            time: u32,
-        }
-        #[link(name = "user32")]
-        unsafe extern "system" {
-            fn GetLastInputInfo(info: *mut LastInputInfo) -> i32;
-        }
-        #[link(name = "kernel32")]
-        unsafe extern "system" {
-            fn GetTickCount() -> u32;
-        }
-        let mut info = LastInputInfo {
-            size: std::mem::size_of::<LastInputInfo>() as u32,
-            time: 0,
-        };
-        // SAFETY: the structure is the size it says, and both calls only
-        // read the system's input clock.
-        let (read, now) = unsafe { (GetLastInputInfo(&mut info), GetTickCount()) };
-        (read != 0)
-            .then(|| std::time::Duration::from_millis(u64::from(now.wrapping_sub(info.time))))
-    }
-    #[cfg(not(windows))]
-    {
-        None
+#[cfg(test)]
+mod away_tests {
+    #[test]
+    fn any_input_in_the_window_keeps_it_open() {
+        // Off is off.
+        assert_eq!(super::away_lock_due(false, false, false, 0), Ok(false));
+        // Minimized with lock on minimize: at once.
+        assert_eq!(super::away_lock_due(true, false, true, 2), Ok(true));
+        // A scroll restarts the count.
+        assert!(super::away_lock_due(false, true, false, 1).is_err());
+        let wait = super::away_lock_due(false, false, false, 1).unwrap_err();
+        assert!(wait > std::time::Duration::from_secs(59), "{wait:?}");
     }
 }
 
@@ -1299,35 +1274,6 @@ pub fn connecting_slowly(ctx: &egui::Context, connecting: bool) -> bool {
         return false;
     }
     true
-}
-
-#[cfg(test)]
-mod away_tests {
-    use std::time::Duration;
-
-    #[test]
-    fn the_system_clock_of_input_decides_where_there_is_one() {
-        // Someone typing in another app: not away.
-        assert_eq!(
-            super::away_lock_due(false, false, false, 2, Some(Duration::from_secs(5))),
-            Err(Duration::from_secs(116))
-        );
-        // Nobody at the keyboard for longer: locked, even with the window in front.
-        assert_eq!(
-            super::away_lock_due(false, true, false, 2, Some(Duration::from_secs(121))),
-            Ok(true)
-        );
-        // Off is off.
-        assert_eq!(
-            super::away_lock_due(false, false, false, 0, Some(Duration::from_secs(999))),
-            Ok(false)
-        );
-        // Minimized with lock on minimize: at once.
-        assert_eq!(
-            super::away_lock_due(true, false, true, 2, Some(Duration::ZERO)),
-            Ok(true)
-        );
-    }
 }
 
 // ---------------------------------------------------------------------------

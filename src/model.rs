@@ -2918,6 +2918,11 @@ pub struct PlusStorageInfo {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlusRequest {
     LoadStatuses,
+    /// The worker's own: WhatsApp's status mutes were read whole
+    /// (`complete`), so a mute the phone removed can be undone here.
+    StatusMutesRead {
+        complete: bool,
+    },
     DownloadStatus(String),
     /// Deletes every status photo and video kept here.
     ForgetStatusMedia,

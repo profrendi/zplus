@@ -11,7 +11,11 @@ use crate::model::{CatalogItem, CommunityInfo, PlusAnswer, PlusRequest, StatusKi
 impl Worker {
     pub(super) fn plus_request(&mut self, request: PlusRequest) {
         match request {
-            PlusRequest::LoadStatuses => self.emit_statuses(),
+            PlusRequest::LoadStatuses => {
+                self.emit_statuses();
+                self.plus_read_status_mutes();
+            }
+            PlusRequest::StatusMutesRead { complete } => self.plus_status_mutes_read(complete),
             PlusRequest::DownloadStatus(id) => self.download_status(id),
             PlusRequest::ForgetStatusMedia => self.plus_forget_status_media(),
             PlusRequest::MeasurePlusStorage => self.plus_measure_storage(),
@@ -294,6 +298,103 @@ impl Worker {
             &message.encode_to_vec(),
         ) {
             log::warn!("a status update was not kept: {error}");
+        }
+    }
+
+    /// Reads WhatsApp's status mutes whole, at most every few minutes while
+    /// the Status page is used. A phone unmutes by removing the mute, which
+    /// reaches no event here; read whole, a sender no longer listed as muted
+    /// is unmuted (`plus_status_mutes_read`).
+    pub(super) fn plus_read_status_mutes(&mut self) {
+        const EVERY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+        let key = self.dirs.archive_db();
+        let due = MUTE_READS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(&key)
+            .is_none_or(|read| read.reading.is_none() && read.at.elapsed() >= EVERY);
+        let Some(client) = self.connected_client().filter(|_| due) else {
+            return;
+        };
+        MUTE_READS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(
+                key,
+                MuteRead {
+                    at: std::time::Instant::now(),
+                    reading: Some(std::collections::HashSet::new()),
+                },
+            );
+        let commands = self.commands.clone();
+        tokio::spawn(async move {
+            let complete = match client
+                .resync_app_state(
+                    [whatsapp_rust::WAPatchName::RegularHigh],
+                    whatsapp_rust::AppStateResyncMode::Snapshot,
+                )
+                .await
+            {
+                Ok(report) => report
+                    .synced
+                    .contains(&whatsapp_rust::WAPatchName::RegularHigh),
+                Err(error) => {
+                    crate::plus_info!(target: "plus:status", "status mutes not read: {error}");
+                    false
+                }
+            };
+            // The snapshot's own events travel on another queue: they are
+            // in before this, given a moment.
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            let _ = commands.send(Command::Plus(PlusRequest::StatusMutesRead { complete }));
+        });
+    }
+
+    /// A status mute the snapshot replays: remembered as still muted.
+    pub(super) fn plus_note_status_mute_read(&self, sender: &str, filed: &str) {
+        let mut reads = MUTE_READS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(seen) = reads
+            .get_mut(&self.dirs.archive_db())
+            .and_then(|read| read.reading.as_mut())
+        {
+            seen.insert(bare_user(sender));
+            seen.insert(bare_user(filed));
+            for other in self
+                .plus_status_aliases(sender)
+                .into_iter()
+                .chain(self.plus_status_aliases(filed))
+            {
+                seen.insert(bare_user(&other));
+            }
+        }
+    }
+
+    /// The whole read finished: a sender muted here whom WhatsApp no longer
+    /// lists as muted was unmuted elsewhere.
+    fn plus_status_mutes_read(&mut self, complete: bool) {
+        let seen = MUTE_READS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get_mut(&self.dirs.archive_db())
+            .and_then(|read| read.reading.take());
+        let Some(seen) = seen.filter(|_| complete) else {
+            return;
+        };
+        let mut unmuted = 0;
+        for id in self.archive.plus_muted_status_senders().unwrap_or_default() {
+            if !seen.contains(&bare_user(&id)) {
+                let _ = self.archive.plus_set_status_muted(&id, false);
+                unmuted += 1;
+            }
+        }
+        crate::plus_info!(target: "plus:status",
+            "status mutes read from WhatsApp: {} muted, {unmuted} unmuted elsewhere",
+            seen.len()
+        );
+        if unmuted > 0 {
+            self.emit_statuses();
         }
     }
 
@@ -1357,6 +1458,29 @@ fn status_shown(message: &wa::Message) -> bool {
         || base.video_message.is_set()
         || base.extended_text_message.is_set()
         || base.conversation.is_some()
+}
+
+/// ZFPlus: a whole read of WhatsApp's status mutes, per account archive.
+struct MuteRead {
+    at: std::time::Instant,
+    /// While reading: the senders the snapshot listed as muted.
+    reading: Option<std::collections::HashSet<String>>,
+}
+
+static MUTE_READS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, MuteRead>>,
+> = std::sync::LazyLock::new(Default::default);
+
+/// The user part of an id: `123` for `123@lid`, `123:4@lid` and
+/// `123@s.whatsapp.net`.
+fn bare_user(id: &str) -> String {
+    id.split('@')
+        .next()
+        .unwrap_or(id)
+        .split(':')
+        .next()
+        .unwrap_or(id)
+        .to_owned()
 }
 
 #[cfg(test)]

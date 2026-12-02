@@ -5587,12 +5587,17 @@ impl Worker {
                     &update.jid.to_string(),
                     update.muted,
                 );
+                if update.from_full_sync && update.muted {
+                    self.plus_note_status_mute_read(&sender, &update.jid.to_string());
+                }
                 // The id the phone files it under, to write back the same.
                 let _ = self.archive.set_meta(
                     &format!("plus_status_mute_jid:{sender}"),
                     &update.jid.to_string(),
                 );
-                crate::plus_info!(target: "plus:status", "status mute from the phone (muted {})", update.muted);
+                if !update.from_full_sync {
+                    crate::plus_info!(target: "plus:status", "status mute from the phone (muted {})", update.muted);
+                }
                 self.emit_statuses();
             }
             E::LabelAssociationUpdate(update) => {
