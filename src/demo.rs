@@ -6631,7 +6631,7 @@ mod tests {
                 Place::Settings => {
                     app.settings_search = (*label).to_owned();
                     render(&mut app, &ctx);
-                    let output = ctx.run_ui(
+                    let mut output = ctx.run_ui(
                         egui::RawInput {
                             screen_rect: Some(egui::Rect::from_min_size(
                                 egui::Pos2::ZERO,
@@ -6641,6 +6641,7 @@ mod tests {
                         },
                         |ui| app.frame_ui(ui),
                     );
+                    output.textures_delta.clear();
                     // Every text drawn, as painted. The search box draws the
                     // label once; the row the search found draws it again.
                     fn texts(shape: &egui::Shape, out: &mut Vec<String>) {
@@ -6686,7 +6687,7 @@ mod tests {
             }
         }
         render(app, ctx);
-        let output = ctx.run_ui(
+        let mut output = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -6696,6 +6697,8 @@ mod tests {
             },
             |ui| app.frame_ui(ui),
         );
+        // A picture loaded meanwhile leaves texture changes to hand over.
+        output.textures_delta.clear();
         let mut drawn = Vec::new();
         for clipped in &output.shapes {
             texts(&clipped.shape, &mut drawn);
