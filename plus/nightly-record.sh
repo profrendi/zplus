@@ -59,7 +59,9 @@ for file in $(git diff --name-only --diff-filter=U); do
     echo "recorded: $file"
   fi
 done
-# Records the resolutions just put in place.
+# Records the resolutions just put in place. A second pass records a variant
+# the first left without its postimage (two files with the same conflict).
+git rerere
 git rerere
 git add -A
 
@@ -70,7 +72,12 @@ for entry in "$cache"/*/; do
   [ -f "$entry/postimage" ] || continue
   name=$(basename "$entry")
   mkdir -p "$record/rr-cache/$name"
-  cp "$entry/preimage" "$entry/postimage" "$record/rr-cache/$name/"
+  # Each variant: files whose conflicts read the same (Cargo.toml's and
+  # Cargo.lock's version line) share an entry, as preimage.N/postimage.N.
+  for post in "$entry"/postimage*; do
+    pre="$entry/pre${post##*/post}"
+    [ -f "$pre" ] && cp "$pre" "$post" "$record/rr-cache/$name/"
+  done
 done
 
 merged=$(git write-tree)

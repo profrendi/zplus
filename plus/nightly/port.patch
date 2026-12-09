@@ -1,5 +1,194 @@
+diff --git a/src/archive.rs b/src/archive.rs
+index f966252..fb252ef 100644
+--- a/src/archive.rs
++++ b/src/archive.rs
+@@ -554,23 +554,6 @@ fn search_pattern(needle: &str) -> Option<String> {
+     })
+ }
+ 
+-/// The same pattern for the stored JSON as it is, or `None` when the needle
+-/// holds a character JSON escapes (a quote, a backslash, a control
+-/// character), which the stored text would then spell differently. A row
+-/// whose JSON does not hold the needle cannot hold it in any field, so
+-/// matching the raw JSON first spares the field extraction on almost every
+-/// row. SQLite's `LIKE` folds ASCII case on its own, and other letters were
+-/// never folded, so the two patterns agree on every row.
+-fn raw_search_pattern(needle: &str) -> Option<String> {
+-    if needle
+-        .chars()
+-        .any(|c| c == '"' || c == '\\' || c.is_control())
+-    {
+-        return None;
+-    }
+-    search_pattern(needle)
+-}
+-
+ /// A message from a row of [`SEARCH_COLUMNS`].
+ fn searched_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
+     let content: String = row.get(6)?;
+@@ -2190,7 +2173,6 @@ impl Archive {
+             "SELECT {SEARCH_COLUMNS}
+              FROM messages
+              WHERE chat = ?1 AND timestamp >= ?2 AND timestamp < ?3
+-             AND (?6 IS NULL OR content LIKE ?6 ESCAPE '\\')
+              AND json_valid(content)
+              AND json_extract(content, '$.kind') != 'disappearing_timer'
+              AND (?4 IS NULL OR {SEARCHED_TEXT} LIKE ?4 ESCAPE '\\')
+@@ -2204,8 +2186,7 @@ impl Archive {
+                 from.unwrap_or(i64::MIN),
+                 until.unwrap_or(i64::MAX),
+                 search_pattern(needle),
+-                limit as i64,
+-                raw_search_pattern(needle),
++                limit as i64
+             ],
+             searched_message,
+         )?;
+@@ -2305,18 +2286,13 @@ impl Archive {
+         let sql = format!(
+             "SELECT {SEARCH_COLUMNS}
+              FROM messages
+-             WHERE (?3 IS NULL OR content LIKE ?3 ESCAPE '\\')
+-               AND json_valid(content) AND {SEARCHED_TEXT} LIKE ?1 ESCAPE '\\'
++             WHERE json_valid(content) AND {SEARCHED_TEXT} LIKE ?1 ESCAPE '\\'
+              ORDER BY timestamp DESC, COALESCE(history_order, 9223372036854775807) DESC, rowid DESC
+              LIMIT ?2"
+         );
+         let mut statement = self.connection.prepare(&sql)?;
+         let rows = statement.query_map(
+-            params![
+-                search_pattern(needle),
+-                limit as i64,
+-                raw_search_pattern(needle)
+-            ],
++            params![search_pattern(needle), limit as i64],
+             searched_message,
+         )?;
+         rows.collect()
+diff --git a/src/backend/worker/plus_pages.rs b/src/backend/worker/plus_pages.rs
+index 295eaa2..ae71133 100644
+--- a/src/backend/worker/plus_pages.rs
++++ b/src/backend/worker/plus_pages.rs
+@@ -6,13 +6,13 @@
+ //! does not tell its sender. A photo or video is fetched only when asked.
+ 
+ use super::*;
+-use crate::model::{CatalogItem, CommunityInfo, PlusAnswer, PlusRequest, StatusKind, StatusPost};
++use crate::model::{CatalogItem, PlusAnswer, PlusCommunity, PlusRequest, StatusKind, StatusPost};
+ 
+ impl Worker {
+     pub(super) fn plus_request(&mut self, request: PlusRequest) {
+         match request {
+             PlusRequest::LoadStatuses => {
+-                self.emit_statuses();
++                self.plus_emit_statuses();
+                 self.plus_read_status_mutes();
+             }
+             PlusRequest::StatusMutesRead { complete } => self.plus_status_mutes_read(complete),
+@@ -103,7 +103,7 @@ impl Worker {
+                 {
+                     log::warn!("a posted status was not kept: {error}");
+                 }
+-                self.emit_statuses();
++                self.plus_emit_statuses();
+             }
+             PlusRequest::LoadStatusPrivacy => {
+                 self.emit_status_privacy();
+@@ -294,7 +294,7 @@ impl Worker {
+         if let Err(error) = self.archive.plus_add_status(
+             &info.id,
+             &sender,
+-            info.timestamp.timestamp(),
++            info.timestamp.as_secs(),
+             &message.encode_to_vec(),
+         ) {
+             log::warn!("a status update was not kept: {error}");
+@@ -394,7 +394,7 @@ impl Worker {
+             seen.len()
+         );
+         if unmuted > 0 {
+-            self.emit_statuses();
++            self.plus_emit_statuses();
+         }
+     }
+ 
+@@ -441,7 +441,7 @@ impl Worker {
+         }
+     }
+ 
+-    pub(super) fn emit_statuses(&self) {
++    pub(super) fn plus_emit_statuses(&self) {
+         let me = self.me();
+         let seen = self.archive.plus_seen_statuses().unwrap_or_default();
+         let muted = self.archive.plus_muted_status_senders().unwrap_or_default();
+@@ -950,7 +950,9 @@ impl Worker {
+         }
+         let entry = self.archive.plus_status_entry(&id).ok().flatten();
+         let Some((sender, raw)) = entry else {
+-            self.emit(Event::Error("That status is no longer here.".to_owned()));
++            self.emit(Event::Error(
++                crate::i18n::gettext(self.locale, "That status is no longer here.").into_owned(),
++            ));
+             return;
+         };
+         let Ok(quoted) = wa::Message::decode_from_slice(&raw) else {
+@@ -958,7 +960,8 @@ impl Worker {
+         };
+         let (Some(client), Some(jid)) = (self.connected_client(), Self::jid_of(&sender)) else {
+             self.emit(Event::Error(
+-                "Connect to WhatsApp to reply to a status.".to_owned(),
++                crate::i18n::gettext(self.locale, "Connect to WhatsApp to reply to a status.")
++                    .into_owned(),
+             ));
+             return;
+         };
+@@ -1135,7 +1138,7 @@ impl Worker {
+         if viewer == me {
+             return;
+         }
+-        let at = receipt.timestamp.timestamp();
++        let at = receipt.timestamp.as_secs();
+         for id in &receipt.message_ids {
+             let ours = matches!(
+                 self.archive.plus_status_entry(id),
+@@ -1156,7 +1159,7 @@ impl Worker {
+             .meta(COMMUNITIES_KEPT)
+             .ok()
+             .flatten()
+-            .and_then(|json| serde_json::from_str::<Vec<CommunityInfo>>(&json).ok());
++            .and_then(|json| serde_json::from_str::<Vec<PlusCommunity>>(&json).ok());
+         if let Some(kept) = &kept {
+             for community in kept {
+                 remember_community(&community.id);
+@@ -1228,7 +1231,7 @@ impl Worker {
+                         remember_community(&overview.id.to_string());
+                         (
+                             order,
+-                            CommunityInfo {
++                            PlusCommunity {
+                                 id: overview.id.to_string(),
+                                 name: overview.subject.unwrap_or_else(|| "Community".to_owned()),
+                                 groups,
+@@ -1245,7 +1248,7 @@ impl Worker {
+                         )
+                     });
+                 }
+-                let mut communities: Vec<(usize, CommunityInfo)> = Vec::new();
++                let mut communities: Vec<(usize, PlusCommunity)> = Vec::new();
+                 while let Some(done) = asking.join_next().await {
+                     if let Ok(found) = done {
+                         communities.push(found);
+@@ -1280,7 +1283,7 @@ impl Worker {
+     /// through the `user_status_mute` app-state action.
+     fn plus_mute_status(&mut self, sender: String, muted: bool) {
+         self.plus_set_status_muted_everywhere(&sender, &sender, muted);
+-        self.emit_statuses();
++        self.plus_emit_statuses();
+         let Some(client) = self.client.clone() else {
+             crate::plus_warn!(target: "plus:status", "status mute kept here only: not connected");
+             return;
 diff --git a/src/channel.rs b/src/channel.rs
-index 15993af1..a050f7a0 100644
+index 15993af..a050f7a 100644
 --- a/src/channel.rs
 +++ b/src/channel.rs
 @@ -145,6 +145,7 @@ pub fn refresh_latest() {
@@ -10,11 +199,134 @@ index 15993af1..a050f7a0 100644
      let mut builder = reqwest::blocking::Client::builder()
          .timeout(std::time::Duration::from_secs(20))
          .user_agent(concat!("ZFPlus/", env!("CARGO_PKG_VERSION")));
+diff --git a/src/feature_check.rs b/src/feature_check.rs
+index 390339b..8876d1f 100644
+--- a/src/feature_check.rs
++++ b/src/feature_check.rs
+@@ -244,7 +244,7 @@ pub fn run(app: &App) -> Vec<Check> {
+         None => check(Status::Note, "Memory", "Not measured yet"),
+     });
+     // ZFPlus: the pages and lists, as this run has them.
+-    checks.push(if app.statuses.is_empty() {
++    checks.push(if app.plus_statuses.is_empty() {
+         check(
+             Status::Note,
+             "Status",
+@@ -252,7 +252,7 @@ pub fn run(app: &App) -> Vec<Check> {
+         )
+     } else {
+         let people: std::collections::HashSet<&str> = app
+-            .statuses
++            .plus_statuses
+             .iter()
+             .map(|post| post.sender.as_str())
+             .collect();
+@@ -261,7 +261,7 @@ pub fn run(app: &App) -> Vec<Check> {
+             "Status",
+             format!(
+                 "{} updates from {} people in the last day",
+-                app.statuses.len(),
++                app.plus_statuses.len(),
+                 people.len()
+             ),
+         )
+@@ -295,7 +295,7 @@ pub fn run(app: &App) -> Vec<Check> {
+             app.labels.len()
+         ),
+     ));
+-    checks.push(match &app.communities {
++    checks.push(match &app.plus_communities {
+         Some(Ok(communities)) => check(
+             Status::Good,
+             "Communities",
+diff --git a/src/model.rs b/src/model.rs
+index 1e8d4ea..f27f34f 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -3091,7 +3091,7 @@ pub enum StatusKind {
+ 
+ /// ZFPlus: a community and its groups.
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+-pub struct CommunityInfo {
++pub struct PlusCommunity {
+     pub id: ChatId,
+     pub name: String,
+     /// Each group: its id, its name, and whether we are in it.
+@@ -3256,7 +3256,7 @@ pub enum PlusAnswer {
+         items: Vec<Message>,
+         more: bool,
+     },
+-    Communities(Result<Vec<CommunityInfo>, String>),
++    Communities(Result<Vec<PlusCommunity>, String>),
+     Catalog(Result<Vec<CatalogItem>, String>),
+     /// A request that changes something went through (with what to say)
+     /// or did not (with why).
+diff --git a/src/picture_loader.rs b/src/picture_loader.rs
+index 1dc20d2..b614637 100644
+--- a/src/picture_loader.rs
++++ b/src/picture_loader.rs
+@@ -116,12 +116,11 @@ fn decode(path: &Path, cover: [u32; 2]) -> std::result::Result<ColorImage, Strin
+         );
+     }
+     let rgba = picture.to_rgba8();
+-    let mut color = ColorImage::from_rgba_unmultiplied(
++    Ok(ColorImage::from_rgba_unmultiplied(
+         [rgba.width() as usize, rgba.height() as usize],
+         rgba.as_raw(),
+-    );
+-    color.source_size = Vec2::new(width as f32, height as f32);
+-    Ok(color)
++    )
++    .with_source_size(Vec2::new(width as f32, height as f32)))
+ }
+ 
+ struct Job {
+@@ -259,7 +258,7 @@ impl ImageLoader for PictureLoader {
+             .unwrap_or_else(|p| p.into_inner())
+             .values()
+             .map(|entry| match entry {
+-                Some(Ok(image)) => image.pixels.len() * size_of::<egui::Color32>(),
++                Some(Ok(image)) => image.pixels().len() * size_of::<egui::Color32>(),
+                 _ => 0,
+             })
+             .sum()
+@@ -322,16 +321,16 @@ mod tests {
+             .save(&path)
+             .unwrap();
+         let picture = decode(&path, [330, 440]).unwrap();
+-        assert_eq!(picture.size, [880, 440]);
+-        assert_eq!(picture.source_size, Vec2::new(1200.0, 600.0));
+-        assert_eq!(picture.pixels[0], egui::Color32::from_rgb(200, 30, 30));
++        assert_eq!(picture.size(), [880, 440]);
++        assert_eq!(picture.source_size(), Vec2::new(1200.0, 600.0));
++        assert_eq!(picture.pixels()[0], egui::Color32::from_rgb(200, 30, 30));
+ 
+         let small = dir.path().join("small.png");
+         image::RgbaImage::from_pixel(100, 50, image::Rgba([0, 0, 0, 255]))
+             .save(&small)
+             .unwrap();
+         let picture = decode(&small, [330, 440]).unwrap();
+-        assert_eq!(picture.size, [100, 50]);
++        assert_eq!(picture.size(), [100, 50]);
+         assert!(decode(&dir.path().join("gone.png"), [330, 440]).is_err());
+     }
+ 
+@@ -356,8 +355,8 @@ mod tests {
+                 Err(error) => panic!("not decoded: {error}"),
+             }
+         };
+-        assert_eq!(image.size, [100, 100]);
+-        assert_eq!(image.source_size, Vec2::new(800.0, 800.0));
++        assert_eq!(image.size(), [100, 100]);
++        assert_eq!(image.source_size(), Vec2::new(800.0, 800.0));
+         ctx.forget_image(&uri);
+         assert!(
+             ctx.loaders()
 diff --git a/src/plus.rs b/src/plus.rs
-index d2504008..7a7ec660 100644
+index 5056aa5..14c8215 100644
 --- a/src/plus.rs
 +++ b/src/plus.rs
-@@ -411,6 +411,7 @@ pub fn request_translation(
+@@ -412,6 +412,7 @@ pub fn request_translation(
  }
  
  fn translate(text: &str, target: &str) -> anyhow::Result<String> {
@@ -23,7 +335,7 @@ index d2504008..7a7ec660 100644
          .timeout(std::time::Duration::from_secs(20))
          .user_agent("Mozilla/5.0");
 diff --git a/src/plus_data.rs b/src/plus_data.rs
-index 9a3da93b..6577a7c2 100644
+index 9a3da93..6577a7c 100644
 --- a/src/plus_data.rs
 +++ b/src/plus_data.rs
 @@ -112,11 +112,11 @@ pub fn remind_choices(now: i64) -> [(&'static str, i64); 4] {
@@ -41,7 +353,7 @@ index 9a3da93b..6577a7c2 100644
              })
              .map_or(now + days * 86_400, |time| time.timestamp().as_second())
 diff --git a/src/prof.rs b/src/prof.rs
-index 4ff341ed..cc517b10 100644
+index 4ff341e..cc517b1 100644
 --- a/src/prof.rs
 +++ b/src/prof.rs
 @@ -410,7 +410,7 @@ impl Csv {
@@ -72,10 +384,10 @@ index 4ff341ed..cc517b10 100644
              totals.busiest.sort_by(|a, b| b.0.total_cmp(&a.0));
              totals.busiest.truncate(5);
 diff --git a/src/single_instance.rs b/src/single_instance.rs
-index 14455f2e..23c210b5 100644
+index 0c4def1..f8ffaaf 100644
 --- a/src/single_instance.rs
 +++ b/src/single_instance.rs
-@@ -118,6 +118,7 @@ pub fn acquire(dir: &Path, waker: &crate::backend::Waker, verb: &str) -> Outcome
+@@ -119,6 +119,7 @@ pub fn acquire(dir: &Path, waker: &crate::backend::Waker, verb: &str) -> Outcome
      if crate::channel::NIGHTLY {
          return Outcome::Only(Guard {
              commands,
@@ -83,8 +395,31 @@ index 14455f2e..23c210b5 100644
              _claim: claim,
          });
      }
+diff --git a/src/theme.rs b/src/theme.rs
+index 1eb2a1a..1d22415 100644
+--- a/src/theme.rs
++++ b/src/theme.rs
+@@ -910,8 +910,7 @@ fastframe_icons::icons! {
+         Sparkles => "sparkles",
+         ImagePlus => "image-plus",
+         LayoutGrid => "layout-grid",
+-        // ZFPlus: the Status, Channels and Business tools pages.
+-        CircleDashed => "circle-dashed",
++        // ZFPlus: the Channels and Business tools pages.
+         Radio => "radio",
+         Briefcase => "briefcase",
+         ArrowLeft => lucide "arrow-left",
+@@ -987,8 +986,6 @@ fastframe_icons::icons! {
+         // ZFPlus: mirroring in the picture editor.
+         FlipHorizontal => "flip-horizontal",
+         FlipVertical => "flip-vertical",
+-        // ZFPlus: the attach menu's camera.
+-        Camera => "camera",
+         // ZFPlus: the picture editor's drawing tools.
+         Crop => "crop",
+         DrawArrow => "move-up-right",
 diff --git a/src/ui/locations.rs b/src/ui/locations.rs
-index e30dd319..d38aadc1 100644
+index e30dd31..949301e 100644
 --- a/src/ui/locations.rs
 +++ b/src/ui/locations.rs
 @@ -367,7 +367,7 @@ pub fn share_contact(app: &mut App, ui: &mut egui::Ui, chat: &str) {
@@ -96,8 +431,150 @@ index e30dd319..d38aadc1 100644
                  });
                  if response.hovered() {
                      ui.painter().rect_filled(rect, 8.0, palette.surface_hover);
+@@ -554,14 +554,14 @@ pub fn camera(app: &mut App, ui: &mut egui::Ui, chat: &str) {
+         });
+     });
+     ui.add_space(8.0);
+-    if app.camera.is_none() {
++    if app.plus_camera.is_none() {
+         let ctx = ui.ctx().clone();
+-        app.camera = Some(crate::plus_camera::Capture::start(move || {
++        app.plus_camera = Some(crate::plus_camera::Capture::start(move || {
+             ctx.request_repaint()
+         }));
+-        app.camera_texture = None;
++        app.plus_camera_texture = None;
+     }
+-    let Some(capture) = app.camera.as_ref() else {
++    let Some(capture) = app.plus_camera.as_ref() else {
+         return;
+     };
+     let frame = capture.latest();
+@@ -569,13 +569,13 @@ pub fn camera(app: &mut App, ui: &mut egui::Ui, chat: &str) {
+     let count = capture.frames();
+     if let Some(frame) = &frame
+         && app
+-            .camera_texture
++            .plus_camera_texture
+             .as_ref()
+             .is_none_or(|(shown, _)| *shown != count)
+     {
+         let image =
+             egui::ColorImage::from_rgba_unmultiplied([frame.width, frame.height], &frame.rgba);
+-        match &mut app.camera_texture {
++        match &mut app.plus_camera_texture {
+             Some((shown, texture)) => {
+                 texture.set(image, egui::TextureOptions::LINEAR);
+                 *shown = count;
+@@ -584,7 +584,7 @@ pub fn camera(app: &mut App, ui: &mut egui::Ui, chat: &str) {
+                 let texture =
+                     ui.ctx()
+                         .load_texture("zfplus-camera", image, egui::TextureOptions::LINEAR);
+-                app.camera_texture = Some((count, texture));
++                app.plus_camera_texture = Some((count, texture));
+             }
+         }
+     }
+@@ -593,7 +593,7 @@ pub fn camera(app: &mut App, ui: &mut egui::Ui, chat: &str) {
+     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+     ui.painter()
+         .rect_filled(rect, 8.0, egui::Color32::from_gray(16));
+-    match (&app.camera_texture, &frame) {
++    match (&app.plus_camera_texture, &frame) {
+         (Some((_, texture)), Some(frame)) => {
+             let scale =
+                 (rect.width() / frame.width as f32).min(rect.height() / frame.height as f32);
+@@ -698,6 +698,7 @@ mod tests {
+             full_name: full.map(Into::into),
+             first_name: None,
+             push_name: push.map(Into::into),
++            saved: full.is_some(),
+         };
+         let contacts = [
+             contact("6281234@s.whatsapp.net", Some("Budi"), None),
+diff --git a/src/ui/mod.rs b/src/ui/mod.rs
+index fdaf552..45ddc28 100644
+--- a/src/ui/mod.rs
++++ b/src/ui/mod.rs
+@@ -224,6 +224,8 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
+                 Page::Settings => "view: settings",
+                 Page::Chats => "view: conversation",
+                 Page::Calls => "view: calls",
++                Page::Updates => "view: updates",
++                Page::Communities => "view: communities",
+                 Page::Wallpaper => "view: wallpaper",
+             });
+             // The top of every page drags the window, beneath its own
+diff --git a/src/ui/plus_community.rs b/src/ui/plus_community.rs
+index cb1764f..f712011 100644
+--- a/src/ui/plus_community.rs
++++ b/src/ui/plus_community.rs
+@@ -8,7 +8,7 @@
+ //! joined and those to join.
+ 
+ use crate::app::App;
+-use crate::model::{Action, CommunityInfo, Dialog, PlusRequest};
++use crate::model::{Action, Dialog, PlusCommunity, PlusRequest};
+ use crate::theme::{self, Icon, Palette};
+ use egui::{Color32, Rect, Vec2, pos2};
+ 
+@@ -18,9 +18,9 @@ pub(crate) fn picked_id() -> egui::Id {
+ }
+ 
+ /// The community `chat` belongs to, as last loaded.
+-pub(crate) fn of(app: &mut App, chat: &str) -> Option<CommunityInfo> {
++pub(crate) fn of(app: &mut App, chat: &str) -> Option<PlusCommunity> {
+     let (id, _) = super::plus_pages::community_of(app, chat)?;
+-    match &app.communities {
++    match &app.plus_communities {
+         Some(Ok(communities)) => communities.iter().find(|found| found.id == id).cloned(),
+         _ => None,
+     }
+@@ -243,7 +243,7 @@ pub(crate) fn header_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette,
+ 
+ /// A community's groups in WhatsApp's order: Announcements, then those
+ /// joined, then those to join.
+-pub(crate) fn ordered(community: &CommunityInfo) -> Vec<(String, String, bool)> {
++pub(crate) fn ordered(community: &PlusCommunity) -> Vec<(String, String, bool)> {
+     let announcements = community.announcements.as_deref();
+     let mut groups: Vec<(String, String, bool)> = community
+         .groups
+@@ -269,7 +269,7 @@ pub(crate) fn ordered(community: &CommunityInfo) -> Vec<(String, String, bool)>
+ }
+ 
+ /// Community info, as the Communities page's right pane shows a picked one.
+-pub(crate) fn info(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo) {
++pub(crate) fn info(app: &mut App, ui: &mut egui::Ui, community: &PlusCommunity) {
+     let palette = app.palette;
+     egui::ScrollArea::vertical()
+         .id_salt(("community-info", &community.id))
+diff --git a/src/ui/plus_contacts.rs b/src/ui/plus_contacts.rs
+index b507080..09db76c 100644
+--- a/src/ui/plus_contacts.rs
++++ b/src/ui/plus_contacts.rs
+@@ -423,6 +423,7 @@ mod bench {
+                 full_name: (index % 17 == 0).then(|| format!("Saved Person {index}")),
+                 first_name: None,
+                 push_name: (index % 3 == 0).then(|| format!("Profile {index}")),
++                saved: index % 17 == 0,
+             };
+             app.contacts.insert(id, contact);
+         }
+diff --git a/src/ui/plus_group.rs b/src/ui/plus_group.rs
+index d1bd1cd..9c846c5 100644
+--- a/src/ui/plus_group.rs
++++ b/src/ui/plus_group.rs
+@@ -255,7 +255,7 @@ fn switch_row(ui: &mut egui::Ui, app: &App, icon: Icon, title: &str, note: &str,
+             }
+         });
+         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+-            super::widgets::switch(ui, &palette, on);
++            super::widgets::switch(ui, on);
+         });
+     });
+ }
 diff --git a/src/ui/plus_pages.rs b/src/ui/plus_pages.rs
-index 67887f38..852c05a0 100644
+index 67887f3..deeecd4 100644
 --- a/src/ui/plus_pages.rs
 +++ b/src/ui/plus_pages.rs
 @@ -180,8 +180,8 @@ pub(crate) fn when(timestamp: i64) -> String {
@@ -111,19 +588,86 @@ index 67887f38..852c05a0 100644
      if at.date() == today {
          format!("Today at {}", at.strftime("%H:%M"))
      } else {
-diff --git a/src/ui/settings.rs b/src/ui/settings.rs
-index b6ef05e7..da5661d1 100644
---- a/src/ui/settings.rs
-+++ b/src/ui/settings.rs
-@@ -2643,9 +2643,8 @@ fn linked_privacy_switch(ui: &mut egui::Ui, app: &mut App, receipts: bool, label
-     let response = widgets::switch(ui, &palette, &mut value);
-     theme::reveal_focus(&response);
-     let enabled = ui.is_enabled();
--    response.widget_info(|| {
--        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, value, label)
--    });
-+    response
-+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, value, label));
-     if response.changed() {
-         let account = app.account_mut();
-         if receipts {
+@@ -320,7 +320,7 @@ pub(crate) fn status_seconds(post: &StatusPost) -> f64 {
+ /// Who posted, newest first, each with their updates newest first.
+ fn status_senders(app: &App) -> Vec<(String, Vec<StatusPost>)> {
+     let mut senders: Vec<(String, Vec<StatusPost>)> = Vec::new();
+-    for post in &app.statuses {
++    for post in &app.plus_statuses {
+         match senders
+             .iter_mut()
+             .find(|(sender, _)| *sender == post.sender)
+@@ -1335,7 +1335,7 @@ pub fn communities(app: &mut App, ui: &mut egui::Ui) {
+     panes(
+         ui,
+         app,
+-        |ui, app| match app.communities.clone() {
++        |ui, app| match app.plus_communities.clone() {
+             None => {
+                 theme::text(ui, "Asking WhatsApp…", theme::regular(13.0), palette.dim);
+             }
+@@ -1415,7 +1415,7 @@ pub fn communities(app: &mut App, ui: &mut egui::Ui) {
+             // A picked community, as Community info shows it.
+             let picked: Option<String> =
+                 ui.data(|data| data.get_temp(super::plus_community::picked_id()));
+-            let shown = match (&picked, &app.communities) {
++            let shown = match (&picked, &app.plus_communities) {
+                 (Some(id), Some(Ok(communities))) => {
+                     communities.iter().find(|found| found.id == *id).cloned()
+                 }
+@@ -1572,7 +1572,7 @@ pub(crate) fn community_of(app: &mut App, chat: &str) -> Option<(String, String)
+     thread_local! {
+         static ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     }
+-    match &app.communities {
++    match &app.plus_communities {
+         None => {
+             if app.link.is_connected() && !ASKED.with(|asked| asked.replace(true)) {
+                 app.actions.push(Action::Plus(PlusRequest::LoadCommunities));
+@@ -1672,6 +1672,7 @@ pub(crate) fn list_popup(
+                     let width = ui.available_width();
+                     let field = super::widgets::search_field(
+                         ui,
++                        app.locale,
+                         &palette,
+                         key.with("field"),
+                         &mut needle,
+diff --git a/src/ui/plus_status.rs b/src/ui/plus_status.rs
+index fdce7be..cf97a8d 100644
+--- a/src/ui/plus_status.rs
++++ b/src/ui/plus_status.rs
+@@ -215,7 +215,11 @@ pub(crate) fn stage(
+     if !post.seen {
+         app.actions
+             .push(Action::Plus(PlusRequest::StatusSeen(post.id.clone())));
+-        for kept in app.statuses.iter_mut().filter(|kept| kept.id == post.id) {
++        for kept in app
++            .plus_statuses
++            .iter_mut()
++            .filter(|kept| kept.id == post.id)
++        {
+             kept.seen = true;
+         }
+     }
+@@ -1234,7 +1238,7 @@ pub(crate) fn return_id() -> egui::Id {
+ /// ringed picture in the chat list.
+ pub(crate) fn open_from_list(app: &mut App, ui: &egui::Ui, sender: &str) {
+     let mut posts: Vec<StatusPost> = app
+-        .statuses
++        .plus_statuses
+         .iter()
+         .filter(|post| post.sender == sender)
+         .cloned()
+@@ -1273,7 +1277,11 @@ pub(crate) fn list_ring(app: &mut App, ui: &mut egui::Ui, avatar: Rect, chat: &s
+         if rings.0 != pass {
+             let mut all: std::collections::HashMap<String, Vec<(i64, bool)>> =
+                 std::collections::HashMap::new();
+-            for post in app.statuses.iter().filter(|post| !post.mine && !post.muted) {
++            for post in app
++                .plus_statuses
++                .iter()
++                .filter(|post| !post.mine && !post.muted)
++            {
+                 all.entry(post.sender.clone())
+                     .or_default()
+                     .push((post.timestamp, post.seen));
