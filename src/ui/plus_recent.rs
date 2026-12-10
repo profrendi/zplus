@@ -16,8 +16,8 @@ pub fn list(app: &mut App, ui: &mut egui::Ui) -> bool {
     if recent.is_empty() {
         return false;
     }
-    let focused = ui.memory(|memory| memory.has_focus(egui::Id::new("chat-search")));
-    let seen = egui::Id::new("plus-recent-seen");
+    let focused = ui.memory(|memory| memory.has_focus(egui::Id::unique("chat-search")));
+    let seen = egui::Id::unique("plus-recent-seen");
     let pass = ui.ctx().cumulative_pass_nr();
     if focused {
         ui.ctx().data_mut(|data| data.insert_temp(seen, pass));

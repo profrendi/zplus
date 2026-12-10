@@ -119,7 +119,7 @@ const TOOLS: [(MarkTool, Icon, &str); 11] = [
 
 /// ZFPlus: where the mark being drawn waits until the button is let go.
 fn live_id() -> egui::Id {
-    egui::Id::new("picture-editor-live-mark")
+    egui::Id::unique("picture-editor-live-mark")
 }
 
 /// ZFPlus: a picked mark being dragged or resized, until the button is let go.
@@ -221,7 +221,7 @@ fn side_cursor(sides: [i8; 2]) -> egui::CursorIcon {
 
 /// ZFPlus: whether dragging a picture's handles trims it (Crop picture).
 pub(crate) fn crop_mode_id() -> egui::Id {
-    egui::Id::new("picture-editor-crop-picture")
+    egui::Id::unique("picture-editor-crop-picture")
 }
 
 thread_local! {
@@ -280,12 +280,12 @@ fn handles_of(mark: &Mark, picture: Rect) -> Handles {
 }
 
 fn handling_id() -> egui::Id {
-    egui::Id::new("picture-editor-handling")
+    egui::Id::unique("picture-editor-handling")
 }
 
 /// ZFPlus: the text field that takes what is typed on the picture.
 pub(crate) fn writing_id() -> egui::Id {
-    egui::Id::new("picture-editor-writing")
+    egui::Id::unique("picture-editor-writing")
 }
 
 /// ZFPlus: the tab open in the emoji, stickers and GIFs panel.
@@ -304,7 +304,7 @@ struct StampTextures(HashMap<usize, egui::TextureHandle>);
 /// ZFPlus: the texture showing a placed picture, made once.
 fn stamp_texture(ctx: &egui::Context, image: &Arc<StampImage>) -> egui::TextureId {
     let key = Arc::as_ptr(image) as usize;
-    let id = egui::Id::new("picture-editor-stamp-textures");
+    let id = egui::Id::unique("picture-editor-stamp-textures");
     if let Some(texture) = ctx.data(|data| {
         data.get_temp::<StampTextures>(id)
             .and_then(|textures| textures.0.get(&key).map(egui::TextureHandle::id))
@@ -338,7 +338,7 @@ fn prune_stamp_textures(ctx: &egui::Context, edit: &PictureEdit) {
         .filter_map(|mark| mark.stamp.as_ref())
         .map(|stamp| Arc::as_ptr(&stamp.image) as usize)
         .collect();
-    let id = egui::Id::new("picture-editor-stamp-textures");
+    let id = egui::Id::unique("picture-editor-stamp-textures");
     ctx.data_mut(|data| {
         data.get_temp_mut_or_default::<StampTextures>(id)
             .0
@@ -349,7 +349,7 @@ fn prune_stamp_textures(ctx: &egui::Context, edit: &PictureEdit) {
 /// ZFPlus: where tests read the picture's place on screen.
 #[cfg(any(test, feature = "demo"))]
 pub(crate) fn picture_rect_id() -> egui::Id {
-    egui::Id::new("picture-editor-picture-rect")
+    egui::Id::unique("picture-editor-picture-rect")
 }
 
 /// The cropper's layer.
@@ -369,7 +369,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(mut edit) = app.picture_edit.clone() else {
         // ZFPlus: the placed pictures' textures go with the editor (they
         // stayed, 15 MB for five, until ZFPlus closed).
-        let id = egui::Id::new("picture-editor-stamp-textures");
+        let id = egui::Id::unique("picture-editor-stamp-textures");
         if ctx.data(|data| data.get_temp::<StampTextures>(id).is_some()) {
             ctx.data_mut(|data| data.remove::<StampTextures>(id));
             crate::plus_info!(target: "plus:editor", "stamp textures released with the editor");
@@ -1278,7 +1278,7 @@ fn more_colors(
     );
     let mut chosen = None;
     egui::Popup::menu(&button)
-        .id(egui::Id::new(salt))
+        .id(egui::Id::unique(salt))
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             egui::ScrollArea::vertical()
@@ -1288,7 +1288,7 @@ fn more_colors(
                 });
         });
     if chosen.is_some() {
-        egui::Popup::close_id(ui.ctx(), egui::Id::new(salt));
+        egui::Popup::close_id(ui.ctx(), egui::Id::unique(salt));
     }
     chosen
 }
@@ -1351,7 +1351,7 @@ fn palette_body(
         chosen = Some(None);
     }
     ui.add_space(4.0);
-    let id = egui::Id::new(salt).with("custom");
+    let id = egui::Id::unique(salt).with("custom");
     let mut custom: Color32 = ui.data(|data| data.get_temp(id)).unwrap_or_else(|| {
         current.map_or(Color32::from_rgb(68, 114, 196), |c| {
             Color32::from_rgb(c[0], c[1], c[2])
@@ -1383,7 +1383,7 @@ fn inline_colors(
     allow_none: bool,
 ) -> Option<Option<[u8; 4]>> {
     egui::CollapsingHeader::new(label)
-        .id_salt(egui::Id::new(salt).with("inline"))
+        .id_salt(egui::Id::unique(salt).with("inline"))
         .show(ui, |ui| {
             palette_body(ui, palette, salt, current, allow_none)
         })
@@ -1403,7 +1403,7 @@ fn text_format(ui: &mut egui::Ui, palette: theme::Palette, edit: &PictureEdit) -
         true,
     );
     egui::Popup::menu(&button)
-        .id(egui::Id::new("editor-text-format"))
+        .id(egui::Id::unique("editor-text-format"))
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             egui::ScrollArea::vertical()
@@ -1659,7 +1659,7 @@ fn select_input(ui: &mut egui::Ui, edit: &mut PictureEdit, picture: Rect) {
     let area = ui
         .interact(
             picture,
-            ui.id().with("picture-select"),
+            ui.scope_id().with("picture-select"),
             Sense::click_and_drag(),
         )
         .on_hover_cursor(egui::CursorIcon::Default);
@@ -1686,7 +1686,7 @@ fn select_input(ui: &mut egui::Ui, edit: &mut PictureEdit, picture: Rect) {
                                 side_point(mark, picture, sides),
                                 Vec2::splat(GRIP),
                             ),
-                            ui.id().with(("picture-select-side", sides)),
+                            ui.scope_id().with(("picture-select-side", sides)),
                             Sense::DRAG,
                         )
                         .on_hover_cursor(side_cursor(sides));
@@ -1757,7 +1757,7 @@ fn select_input(ui: &mut egui::Ui, edit: &mut PictureEdit, picture: Rect) {
         .map(|(handles, _)| {
             ui.interact(
                 Rect::from_center_size(handles.grow, Vec2::splat(GRIP)),
-                ui.id().with("picture-select-grow"),
+                ui.scope_id().with("picture-select-grow"),
                 Sense::DRAG,
             )
             .on_hover_cursor(egui::CursorIcon::ResizeNwSe)
@@ -1770,7 +1770,7 @@ fn select_input(ui: &mut egui::Ui, edit: &mut PictureEdit, picture: Rect) {
         .map(|(handles, _)| {
             ui.interact(
                 Rect::from_center_size(handles.turn, Vec2::splat(GRIP)),
-                ui.id().with("picture-select-turn"),
+                ui.scope_id().with("picture-select-turn"),
                 Sense::DRAG,
             )
             .on_hover_cursor(egui::CursorIcon::Grab)
@@ -1982,7 +1982,7 @@ fn select_input(ui: &mut egui::Ui, edit: &mut PictureEdit, picture: Rect) {
 /// while typing puts what was typed on the picture first.
 fn text_input(ui: &mut egui::Ui, edit: &mut PictureEdit, picture: Rect) {
     let area = ui
-        .interact(picture, ui.id().with("picture-text"), Sense::click())
+        .interact(picture, ui.scope_id().with("picture-text"), Sense::click())
         .on_hover_cursor(egui::CursorIcon::Text);
     if area.clicked()
         && let Some(at) = area.interact_pointer_pos()
@@ -2101,7 +2101,7 @@ fn writing_field(
                 .text_color(color)
                 .frame(egui::Frame::NONE)
                 .desired_rows(1)
-                .horizontal_align(Align::Center)
+                .align(egui::Align2::CENTER_TOP)
                 .desired_width(width - 12.0),
         );
         // A new field takes the keys as it opens.
@@ -2192,7 +2192,7 @@ fn outline_selected(
 struct ThumbTextures(HashMap<std::path::PathBuf, egui::TextureHandle>);
 
 fn thumb_textures_id() -> egui::Id {
-    egui::Id::new("picture-editor-thumb-textures")
+    egui::Id::unique("picture-editor-thumb-textures")
 }
 
 /// ZFPlus: a sticker's or GIF's small still, once its thread has made it.
@@ -2243,7 +2243,7 @@ fn stamp_panel(
     sources: &StampSources,
     actions: &mut Vec<Action>,
 ) -> Option<StampImage> {
-    let tab_id = egui::Id::new("picture-editor-stamp-tab");
+    let tab_id = egui::Id::unique("picture-editor-stamp-tab");
     let mut tab: StampTab = ui
         .ctx()
         .data(|data| data.get_temp(tab_id))
@@ -2271,7 +2271,7 @@ fn stamp_panel(
     ui.add_space(6.0);
     if tab == StampTab::Gifs {
         // The same search as the GIF picker's, through the same key.
-        let query_id = egui::Id::new("picture-editor-gif-query");
+        let query_id = egui::Id::unique("picture-editor-gif-query");
         let mut query: String = ui
             .ctx()
             .data(|data| data.get_temp(query_id))
@@ -2358,7 +2358,7 @@ fn stamp_panel(
                                 if let Some(texture) =
                                     thumbnail_texture(ui.ctx(), path, move || ctx.request_repaint())
                                 {
-                                    let size = texture.size_vec2();
+                                    let size = texture.resolution_vec2();
                                     let scale = ((TILE - 6.0) / size.x.max(size.y)).min(1.0);
                                     ui.painter().image(
                                         texture.id(),
@@ -2395,7 +2395,7 @@ fn draw_input(
     tall: u32,
 ) -> Option<Mark> {
     let response = ui
-        .interact(picture, ui.id().with("picture-draw"), Sense::DRAG)
+        .interact(picture, ui.scope_id().with("picture-draw"), Sense::DRAG)
         .on_hover_cursor(egui::CursorIcon::Crosshair);
     let unit = |at: Pos2| {
         [
@@ -2693,9 +2693,8 @@ fn swatch(
         }
     }
     painter.circle_stroke(rect.center(), dot, Stroke::new(1.0, palette.secondary));
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, picked, name)
-    });
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, picked, name));
     response
         .on_hover_text(name)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -2721,9 +2720,8 @@ fn width_button(
         painter.circle_stroke(rect.center(), 10.5, Stroke::new(2.0, palette.accent));
     }
     painter.circle_filled(rect.center(), radius, palette.text);
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, picked, name)
-    });
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, picked, name));
     response
         .on_hover_text(name)
         .on_hover_cursor(egui::CursorIcon::PointingHand)

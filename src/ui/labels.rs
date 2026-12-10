@@ -178,7 +178,7 @@ fn label_chips(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
 /// ZFPlus: the id under which the list manager keeps the list whose chats
 /// are being picked.
 pub fn editing_id() -> egui::Id {
-    egui::Id::new("lists-editing-chats")
+    egui::Id::unique("lists-editing-chats")
 }
 
 /// ZFPlus: every list with a tick for whether `chat` is on it, then New
@@ -224,8 +224,8 @@ fn edit_list(app: &mut App, ui: &mut egui::Ui, palette: &Palette, id: &str) {
     let Some(label) = app.labels.iter().find(|label| label.id == id).cloned() else {
         return;
     };
-    let name_id = egui::Id::new(("list-edit-name", id));
-    let color_id = egui::Id::new(("list-edit-color", id));
+    let name_id = egui::Id::unique(("list-edit-name", id));
+    let color_id = egui::Id::unique(("list-edit-color", id));
     let mut name: String = ui
         .data(|data| data.get_temp(name_id))
         .unwrap_or_else(|| label.name.clone());
@@ -629,7 +629,7 @@ pub fn manager(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
             Rect::from_min_size(rect.right_center() + vec2(-80.0, -11.0), vec2(24.0, 22.0));
         let open = ui.interact(
             open_rect,
-            egui::Id::new(("list-open", &label.id)),
+            egui::Id::unique(("list-open", &label.id)),
             Sense::click(),
         );
         theme::paint_icon(
@@ -646,7 +646,7 @@ pub fn manager(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         let name_rect = Rect::from_min_max(rect.min, pos2(rect.right() - 150.0, rect.max.y));
         let name_click = ui.interact(
             name_rect,
-            egui::Id::new(("list-name", &label.id)),
+            egui::Id::unique(("list-name", &label.id)),
             Sense::click(),
         );
         if open.on_hover_text("Edit list").clicked()
@@ -718,7 +718,7 @@ pub fn manager(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     }
     // ZFPlus: picking each list's chats, as WhatsApp's Included; a list
     // just made opens for it.
-    let pending_id = egui::Id::new("lists-created-name");
+    let pending_id = egui::Id::unique("lists-created-name");
     if let Some(name) = ui.data(|data| data.get_temp::<String>(pending_id))
         && let Some(label) = app.labels.iter().find(|label| label.name == name)
     {
@@ -741,7 +741,7 @@ fn rename_field_id(id: &str) -> egui::Id {
 fn created(ui: &egui::Ui, app: &App) {
     let name = app.label_name.trim().to_owned();
     if !name.is_empty() {
-        ui.data_mut(|data| data.insert_temp(egui::Id::new("lists-created-name"), name));
+        ui.data_mut(|data| data.insert_temp(egui::Id::unique("lists-created-name"), name));
     }
 }
 

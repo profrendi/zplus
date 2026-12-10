@@ -244,7 +244,7 @@ pub fn run(app: &App) -> Vec<Check> {
         None => check(Status::Note, "Memory", "Not measured yet"),
     });
     // ZFPlus: the pages and lists, as this run has them.
-    checks.push(if app.statuses.is_empty() {
+    checks.push(if app.plus_statuses.is_empty() {
         check(
             Status::Note,
             "Status",
@@ -252,7 +252,7 @@ pub fn run(app: &App) -> Vec<Check> {
         )
     } else {
         let people: std::collections::HashSet<&str> = app
-            .statuses
+            .plus_statuses
             .iter()
             .map(|post| post.sender.as_str())
             .collect();
@@ -261,7 +261,7 @@ pub fn run(app: &App) -> Vec<Check> {
             "Status",
             format!(
                 "{} updates from {} people in the last day",
-                app.statuses.len(),
+                app.plus_statuses.len(),
                 people.len()
             ),
         )
@@ -295,7 +295,7 @@ pub fn run(app: &App) -> Vec<Check> {
             app.labels.len()
         ),
     ));
-    checks.push(match &app.communities {
+    checks.push(match &app.plus_communities {
         Some(Ok(communities)) => check(
             Status::Good,
             "Communities",

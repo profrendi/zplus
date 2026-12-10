@@ -1070,7 +1070,7 @@ fn diagnostics_section(app: &App) -> Section {
     // A block, not a row: a row's control sits in a narrow column at the
     // right, where the results would wrap a letter per line.
     section.block(vec![Text::from("Feature check")], move |ui, app| {
-        let id = egui::Id::new("zfplus-feature-check");
+        let id = egui::Id::unique("zfplus-feature-check");
         widgets::setting_row(
             ui,
             &palette,

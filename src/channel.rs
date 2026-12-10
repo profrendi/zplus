@@ -145,6 +145,7 @@ pub fn refresh_latest() {
 }
 
 fn fetch(repository: &str) -> anyhow::Result<Latest> {
+    crate::proxy::https_ready();
     let mut builder = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
         .user_agent(concat!("ZFPlus/", env!("CARGO_PKG_VERSION")));

@@ -116,12 +116,11 @@ fn decode(path: &Path, cover: [u32; 2]) -> std::result::Result<ColorImage, Strin
         );
     }
     let rgba = picture.to_rgba8();
-    let mut color = ColorImage::from_rgba_unmultiplied(
+    Ok(ColorImage::from_rgba_unmultiplied(
         [rgba.width() as usize, rgba.height() as usize],
         rgba.as_raw(),
-    );
-    color.source_size = Vec2::new(width as f32, height as f32);
-    Ok(color)
+    )
+    .with_source_size(Vec2::new(width as f32, height as f32)))
 }
 
 struct Job {
@@ -259,7 +258,7 @@ impl ImageLoader for PictureLoader {
             .unwrap_or_else(|p| p.into_inner())
             .values()
             .map(|entry| match entry {
-                Some(Ok(image)) => image.pixels.len() * size_of::<egui::Color32>(),
+                Some(Ok(image)) => std::mem::size_of_val(image.pixels()),
                 _ => 0,
             })
             .sum()
@@ -322,16 +321,16 @@ mod tests {
             .save(&path)
             .unwrap();
         let picture = decode(&path, [330, 440]).unwrap();
-        assert_eq!(picture.size, [880, 440]);
-        assert_eq!(picture.source_size, Vec2::new(1200.0, 600.0));
-        assert_eq!(picture.pixels[0], egui::Color32::from_rgb(200, 30, 30));
+        assert_eq!(picture.resolution(), [880, 440]);
+        assert_eq!(picture.source_size(), Vec2::new(1200.0, 600.0));
+        assert_eq!(picture.pixels()[0], egui::Color32::from_rgb(200, 30, 30));
 
         let small = dir.path().join("small.png");
         image::RgbaImage::from_pixel(100, 50, image::Rgba([0, 0, 0, 255]))
             .save(&small)
             .unwrap();
         let picture = decode(&small, [330, 440]).unwrap();
-        assert_eq!(picture.size, [100, 50]);
+        assert_eq!(picture.resolution(), [100, 50]);
         assert!(decode(&dir.path().join("gone.png"), [330, 440]).is_err());
     }
 
@@ -356,8 +355,8 @@ mod tests {
                 Err(error) => panic!("not decoded: {error}"),
             }
         };
-        assert_eq!(image.size, [100, 100]);
-        assert_eq!(image.source_size, Vec2::new(800.0, 800.0));
+        assert_eq!(image.resolution(), [100, 100]);
+        assert_eq!(image.source_size(), Vec2::new(800.0, 800.0));
         ctx.forget_image(&uri);
         assert!(
             ctx.loaders()

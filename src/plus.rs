@@ -412,6 +412,7 @@ pub fn request_translation(
 }
 
 fn translate(text: &str, target: &str) -> anyhow::Result<String> {
+    crate::proxy::https_ready();
     let mut builder = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
         .user_agent("Mozilla/5.0");

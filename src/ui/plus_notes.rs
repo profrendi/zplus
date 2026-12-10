@@ -15,7 +15,7 @@ pub fn note_field(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         return;
     };
     let palette = app.palette;
-    let draft_id = egui::Id::new(("plus-note", chat));
+    let draft_id = egui::Id::unique(("plus-note", chat));
     let mut draft: String = ui
         .data(|data| data.get_temp(draft_id))
         .unwrap_or_else(|| kept.clone());

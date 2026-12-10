@@ -14,12 +14,12 @@ use crate::model::{Action, Dialog};
 
 /// Where the chat list was laid out this frame, with the pass it was.
 pub(crate) fn list_rect_id() -> egui::Id {
-    egui::Id::new("plus-chat-list-rect")
+    egui::Id::unique("plus-chat-list-rect")
 }
 
 /// The id of the area a panel is drawn on.
 pub(crate) fn area_id() -> egui::Id {
-    egui::Id::new("plus-panel")
+    egui::Id::unique("plus-panel")
 }
 
 /// Opens `chat` from `dialog`'s page: the page stays in the list's column

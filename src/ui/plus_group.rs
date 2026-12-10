@@ -30,7 +30,7 @@ enum Open {
 
 pub fn options(app: &mut App, ui: &mut egui::Ui, members: &[String]) {
     let palette = app.palette;
-    let id = egui::Id::new(("zf-group-options", members));
+    let id = egui::Id::unique(("zf-group-options", members));
     let open_id = id.with("open");
     let mut options: GroupOptions = ui.data(|data| data.get_temp(id)).unwrap_or_default();
     let mut open: Open = ui.data(|data| data.get_temp(open_id)).unwrap_or_default();
@@ -255,7 +255,7 @@ fn switch_row(ui: &mut egui::Ui, app: &App, icon: Icon, title: &str, note: &str,
             }
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            super::widgets::switch(ui, &palette, on);
+            super::widgets::switch(ui, on);
         });
     });
 }

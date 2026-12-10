@@ -45,7 +45,7 @@ fn hint(ui: &mut egui::Ui, app: &App, text: &str) {
 pub fn section(ui: &mut egui::Ui, app: &mut App) {
     let palette = app.palette;
     // Measured once each time the section shows.
-    let asked = egui::Id::new("plus-storage-asked");
+    let asked = egui::Id::unique("plus-storage-asked");
     let pass = ui.ctx().cumulative_pass_nr();
     let last: Option<u64> = ui.ctx().data(|data| data.get_temp(asked));
     if last.is_none_or(|at| at + 1 < pass) {
@@ -222,7 +222,7 @@ pub fn cleanup_card(app: &mut App, ctx: &egui::Context) {
         info.plan_files,
         crate::util::bytes(info.plan_bytes)
     );
-    egui::Area::new(egui::Id::new("plus-media-cleanup"))
+    egui::Area::new(egui::Id::unique("plus-media-cleanup"))
         .anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -20.0))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {

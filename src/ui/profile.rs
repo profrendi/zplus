@@ -43,7 +43,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     });
     ui.add_space(8.0);
     // Opened afresh (not drawn last frame): read the profile again.
-    let seen_id = egui::Id::new("profile-page-seen");
+    let seen_id = egui::Id::unique("profile-page-seen");
     let pass = ui.ctx().cumulative_pass_nr();
     let last: Option<u64> = ui.ctx().data(|data| data.get_temp(seen_id));
     if last.is_none_or(|last| pass > last + 2) {
@@ -230,7 +230,7 @@ fn detail(ui: &mut egui::Ui, palette: &theme::Palette, icon: Icon, label: &str, 
 fn name_and_about(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let locale = app.locale;
-    let draft_id = egui::Id::new("profile-page-draft");
+    let draft_id = egui::Id::unique("profile-page-draft");
     let mut draft: Option<(String, String)> = ui.data(|data| data.get_temp(draft_id));
     let name = app.me_name.clone().unwrap_or_default();
     let about = app.me_about.clone().unwrap_or_default();
@@ -346,7 +346,7 @@ fn business(app: &mut App, ui: &mut egui::Ui) {
         );
         return;
     };
-    let edit_id = egui::Id::new("profile-page-business");
+    let edit_id = egui::Id::unique("profile-page-business");
     let mut editing: Option<Draft> = ui.data(|data| data.get_temp(edit_id));
     if let Some(draft) = &mut editing {
         let field =

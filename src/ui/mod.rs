@@ -224,6 +224,8 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
                 Page::Settings => "view: settings",
                 Page::Chats => "view: conversation",
                 Page::Calls => "view: calls",
+                Page::Updates => "view: updates",
+                Page::Communities => "view: communities",
                 Page::Wallpaper => "view: wallpaper",
             });
             // The top of every page drags the window, beneath its own

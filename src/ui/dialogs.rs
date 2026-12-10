@@ -563,7 +563,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
     // contact without WhatsApp drops out.
     // ZFPlus: everyone, saved contacts with WhatsApp, or numbers with
     // WhatsApp not saved, with how many of each.
-    let filter_id = egui::Id::new("new-chat-saved");
+    let filter_id = egui::Id::unique("new-chat-saved");
     let mut filter: u8 = ui.data(|data| data.get_temp(filter_id)).unwrap_or(0);
     // Everyone is listed once while the dialog is open, and the numbers
     // not yet asked about are asked then: worked out every frame, twelve
@@ -632,7 +632,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
         .id_salt("new-chat-contacts")
         .max_height(list_height)
         .auto_shrink([false, true]);
-    let searched = egui::Id::new("plus-new-chat-searched");
+    let searched = egui::Id::unique("plus-new-chat-searched");
     if ui.data(|data| data.get_temp::<String>(searched)).as_deref() != Some(needle.as_str()) {
         ui.data_mut(|data| data.insert_temp(searched, needle.clone()));
         area = area.vertical_scroll_offset(0.0);
@@ -689,7 +689,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
     // ZFPlus: the same height however few people a search leaves: the
     // list's room is kept below it.
     // Searching or filtering keeps the height the full list had.
-    let tall_id = egui::Id::new("new-chat-full-height");
+    let tall_id = egui::Id::unique("new-chat-full-height");
     if needle.is_empty() && filter == 0 {
         ui.data_mut(|data| data.insert_temp(tall_id, list_height));
     } else if let Some(tall) = ui.data(|data| data.get_temp::<f32>(tall_id)) {

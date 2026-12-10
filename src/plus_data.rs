@@ -112,11 +112,11 @@ pub fn remind_choices(now: i64) -> [(&'static str, i64); 4] {
         let zone = jiff::tz::TimeZone::system();
         jiff::Timestamp::from_second(now)
             .ok()
-            .map(|stamp| stamp.to_zoned(zone))
+            .map(|stamp| stamp.to_zoned_datetime(zone))
             .and_then(|today| today.date().checked_add(jiff::Span::new().days(days)).ok())
             .and_then(|day| {
                 day.at(9, 0, 0, 0)
-                    .to_zoned(jiff::tz::TimeZone::system())
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
                     .ok()
             })
             .map_or(now + days * 86_400, |time| time.timestamp().as_second())

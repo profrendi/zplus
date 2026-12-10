@@ -356,7 +356,7 @@ pub fn overlay(ctx: &egui::Context) {
     let Some(Some(line)) = with(|state| state.overlay.then(|| state.last_line.clone())) else {
         return;
     };
-    egui::Area::new(egui::Id::new("zfplus-diagnostics-overlay"))
+    egui::Area::new(egui::Id::unique("zfplus-diagnostics-overlay"))
         .order(egui::Order::Debug)
         .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-8.0, -8.0))
         .interactable(false)
@@ -410,7 +410,7 @@ impl Csv {
         let header = format!(
             "# ZFPlus {} diagnostics, started {}, {} logical CPUs\n{CSV_HEADER}\n",
             env!("CARGO_PKG_VERSION"),
-            jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S"),
+            jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
             cpu::logical_cpus()
         );
         self.write_raw(&header);
@@ -520,7 +520,7 @@ fn sampler(dir: PathBuf, ui_thread: cpu::Thread, run: u64) {
             );
             let row = format!(
                 "{},{},\"{}\",{},{:.1},{:.1},{:.1},{},{:.2},{:.2},{:.1},{:.1},{:.1},{},{},\"{}\",\"{}\",\"{}\",{}",
-                jiff::Zoned::now().strftime("%H:%M:%S"),
+                jiff::ZonedDateTime::now().strftime("%H:%M:%S"),
                 elapsed,
                 window,
                 view,
@@ -585,7 +585,7 @@ fn sampler(dir: PathBuf, ui_thread: cpu::Thread, run: u64) {
             }
             totals.busiest.push((
                 process_machine,
-                format!("{} {view}", jiff::Zoned::now().strftime("%H:%M:%S")),
+                format!("{} {view}", jiff::ZonedDateTime::now().strftime("%H:%M:%S")),
             ));
             totals.busiest.sort_by(|a, b| b.0.total_cmp(&a.0));
             totals.busiest.truncate(5);

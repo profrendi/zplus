@@ -486,7 +486,7 @@ fn usage_meter(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     );
     // ZFPlus: only a reading; a click no longer leaves for Diagnostics.
     let hint = format!("{}: {memory:.0} MB, CPU {cpu:.1}%", crate::channel::NAME);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &hint));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &hint));
     let _ = response.on_hover_text(hint.as_str());
 }
 
@@ -497,7 +497,7 @@ fn private_mode_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette, heig
     let (cell, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let plate = Rect::from_center_size(cell.center(), Vec2::splat(PLATE));
     let response = ui
-        .interact(plate, egui::Id::new("plus-private-mode"), Sense::click())
+        .interact(plate, egui::Id::unique("plus-private-mode"), Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if ui.is_rect_visible(plate) {
         let hovered = response.hovered();
@@ -539,7 +539,7 @@ fn private_mode_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette, heig
                     if crate::ui::settings::plus_tick(ui, palette, "All", all, true) {
                         crate::plus::set_all(&mut plus, !all);
                     }
-                    let open_id = egui::Id::new("plus-eye-show-all");
+                    let open_id = egui::Id::unique("plus-eye-show-all");
                     let open: bool = ui.data(|data| data.get_temp(open_id)).unwrap_or(false);
                     let toggle = ui.add(
                         egui::Button::new(
@@ -581,7 +581,7 @@ fn saver_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette, height: f32
     let (cell, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let plate = Rect::from_center_size(cell.center(), Vec2::splat(PLATE));
     let response = ui
-        .interact(plate, egui::Id::new("plus-saver-mode"), Sense::click())
+        .interact(plate, egui::Id::unique("plus-saver-mode"), Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if ui.is_rect_visible(plate) {
         let hovered = response.hovered();
@@ -626,7 +626,7 @@ fn plus_plate(
     let (cell, _) = ui.allocate_exact_size(vec2(ui.available_width(), PLATE), Sense::hover());
     let plate = Rect::from_center_size(cell.center(), Vec2::splat(PLATE));
     let response = ui
-        .interact(plate, egui::Id::new(salt), Sense::click())
+        .interact(plate, egui::Id::unique(salt), Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if ui.is_rect_visible(plate) {
         let hovered = response.hovered();

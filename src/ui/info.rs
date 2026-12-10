@@ -1306,7 +1306,7 @@ fn common_groups(app: &mut App, ui: &mut egui::Ui, person: &str, groups: &[(Stri
             open = Some(group.clone());
         }
     }
-    let popup = egui::Id::new("plus-common-groups");
+    let popup = egui::Id::unique("plus-common-groups");
     if groups.len() > shown {
         ui.add_space(4.0);
         let all = ui.add(
@@ -2241,7 +2241,7 @@ pub fn permissions_row_id() -> egui::Id {
 
 /// ZFPlus: the group whose Search members is open.
 fn member_search_id() -> egui::Id {
-    egui::Id::new("plus-member-search")
+    egui::Id::unique("plus-member-search")
 }
 
 /// ZFPlus: Search members, large in the middle of the window: a search

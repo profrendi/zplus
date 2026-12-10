@@ -969,7 +969,7 @@ fn select_bar(app: &mut App, ui: &mut egui::Ui) {
                     palette.text,
                 );
                 ui.add_space(8.0);
-                let choice_id = egui::Id::new("select-mute-choice");
+                let choice_id = egui::Id::unique("select-mute-choice");
                 let mut choice: u8 = ui.data(|data| data.get_temp(choice_id)).unwrap_or(0);
                 for (at, label) in ["8 hours", "1 week", "Always"].into_iter().enumerate() {
                     ui.radio_value(&mut choice, at as u8, label);
@@ -1740,7 +1740,7 @@ fn search_matches(
         chats: std::sync::Arc<Vec<crate::model::ChatId>>,
         contacts: std::sync::Arc<Vec<String>>,
     }
-    let id = egui::Id::new("chat-search-matches");
+    let id = egui::Id::unique("chat-search-matches");
     let fingerprint = app.chats.iter().fold(0u64, |acc, chat| {
         let item = (chat.last_activity as u64)
             ^ (u64::from(chat.unread) << 40)

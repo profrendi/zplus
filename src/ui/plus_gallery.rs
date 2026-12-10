@@ -45,7 +45,7 @@ pub(crate) fn view_action(chat: &str, message: &str, path: &Path) -> Action {
 }
 
 fn filter_id() -> egui::Id {
-    egui::Id::new("plus-gallery-filter")
+    egui::Id::unique("plus-gallery-filter")
 }
 
 pub fn page(app: &mut App, ui: &mut egui::Ui) {
@@ -55,7 +55,7 @@ pub fn page(app: &mut App, ui: &mut egui::Ui) {
         .unwrap_or_else(|| "media".to_owned());
     // Listed once when the page opens, and when the filter changes; the
     // pages already listed stay while it is open.
-    let seen_id = egui::Id::new("plus-gallery-seen");
+    let seen_id = egui::Id::unique("plus-gallery-seen");
     let pass = ui.ctx().cumulative_pass_nr();
     let seen: Option<u64> = ui.data(|data| data.get_temp(seen_id));
     ui.data_mut(|data| data.insert_temp(seen_id, pass));
@@ -193,7 +193,7 @@ fn grid(app: &mut App, ui: &mut egui::Ui, filter: &str) {
             }
         });
     // The next page, once the end comes into view (one request at a time).
-    let asked_id = egui::Id::new(("plus-gallery-asked", filter, items.len()));
+    let asked_id = egui::Id::unique(("plus-gallery-asked", filter, items.len()));
     if near_end && !ui.data(|data| data.get_temp::<bool>(asked_id).unwrap_or(false)) {
         ui.data_mut(|data| data.insert_temp(asked_id, true));
         app.actions.push(Action::Plus(PlusRequest::LoadGallery {

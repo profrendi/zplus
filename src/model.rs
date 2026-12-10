@@ -3091,7 +3091,7 @@ pub enum StatusKind {
 
 /// ZFPlus: a community and its groups.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CommunityInfo {
+pub struct PlusCommunity {
     pub id: ChatId,
     pub name: String,
     /// Each group: its id, its name, and whether we are in it.
@@ -3256,7 +3256,7 @@ pub enum PlusAnswer {
         items: Vec<Message>,
         more: bool,
     },
-    Communities(Result<Vec<CommunityInfo>, String>),
+    Communities(Result<Vec<PlusCommunity>, String>),
     Catalog(Result<Vec<CatalogItem>, String>),
     /// A request that changes something went through (with what to say)
     /// or did not (with why).

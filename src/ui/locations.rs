@@ -170,7 +170,7 @@ pub fn send(app: &mut App, ui: &mut egui::Ui, chat: &str) {
 pub fn share_contact(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let palette = app.palette;
     let locale = app.locale;
-    let picked_id = egui::Id::new("share-contact-picked");
+    let picked_id = egui::Id::unique("share-contact-picked");
     let mut picked: Vec<(String, String)> = ui
         .ctx()
         .data(|data| data.get_temp(picked_id))
@@ -197,7 +197,7 @@ pub fn share_contact(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         );
     });
     ui.add_space(8.0);
-    let search_id = egui::Id::new("share-contact-search");
+    let search_id = egui::Id::unique("share-contact-search");
     let mut search: String = ui
         .ctx()
         .data(|data| data.get_temp(search_id))
@@ -262,7 +262,7 @@ pub fn share_contact(app: &mut App, ui: &mut egui::Ui, chat: &str) {
             .then_some(true)
     };
     // All, or one of four kinds: saved or not, with WhatsApp or not.
-    let filter_id = egui::Id::new("share-contact-filter");
+    let filter_id = egui::Id::unique("share-contact-filter");
     let mut filter: u8 = ui.ctx().data(|data| data.get_temp(filter_id)).unwrap_or(0);
     let answers: Vec<Option<bool>> = people
         .iter()
@@ -367,7 +367,7 @@ pub fn share_contact(app: &mut App, ui: &mut egui::Ui, chat: &str) {
                 let chosen = picked.iter().any(|(_, picked)| picked == number);
                 let label = format!("{name} +{number}");
                 response.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, chosen, &label)
+                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, chosen, &label)
                 });
                 if response.hovered() {
                     ui.painter().rect_filled(rect, 8.0, palette.surface_hover);
@@ -554,14 +554,14 @@ pub fn camera(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         });
     });
     ui.add_space(8.0);
-    if app.camera.is_none() {
+    if app.plus_camera.is_none() {
         let ctx = ui.ctx().clone();
-        app.camera = Some(crate::plus_camera::Capture::start(move || {
+        app.plus_camera = Some(crate::plus_camera::Capture::start(move || {
             ctx.request_repaint()
         }));
-        app.camera_texture = None;
+        app.plus_camera_texture = None;
     }
-    let Some(capture) = app.camera.as_ref() else {
+    let Some(capture) = app.plus_camera.as_ref() else {
         return;
     };
     let frame = capture.latest();
@@ -569,13 +569,13 @@ pub fn camera(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let count = capture.frames();
     if let Some(frame) = &frame
         && app
-            .camera_texture
+            .plus_camera_texture
             .as_ref()
             .is_none_or(|(shown, _)| *shown != count)
     {
         let image =
             egui::ColorImage::from_rgba_unmultiplied([frame.width, frame.height], &frame.rgba);
-        match &mut app.camera_texture {
+        match &mut app.plus_camera_texture {
             Some((shown, texture)) => {
                 texture.set(image, egui::TextureOptions::LINEAR);
                 *shown = count;
@@ -584,7 +584,7 @@ pub fn camera(app: &mut App, ui: &mut egui::Ui, chat: &str) {
                 let texture =
                     ui.ctx()
                         .load_texture("zfplus-camera", image, egui::TextureOptions::LINEAR);
-                app.camera_texture = Some((count, texture));
+                app.plus_camera_texture = Some((count, texture));
             }
         }
     }
@@ -593,7 +593,7 @@ pub fn camera(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     ui.painter()
         .rect_filled(rect, 8.0, egui::Color32::from_gray(16));
-    match (&app.camera_texture, &frame) {
+    match (&app.plus_camera_texture, &frame) {
         (Some((_, texture)), Some(frame)) => {
             let scale =
                 (rect.width() / frame.width as f32).min(rect.height() / frame.height as f32);
@@ -698,6 +698,7 @@ mod tests {
             full_name: full.map(Into::into),
             first_name: None,
             push_name: push.map(Into::into),
+            saved: full.is_some(),
         };
         let contacts = [
             contact("6281234@s.whatsapp.net", Some("Budi"), None),

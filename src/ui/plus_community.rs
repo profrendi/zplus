@@ -8,19 +8,19 @@
 //! joined and those to join.
 
 use crate::app::App;
-use crate::model::{Action, CommunityInfo, Dialog, PlusRequest};
+use crate::model::{Action, Dialog, PlusCommunity, PlusRequest};
 use crate::theme::{self, Icon, Palette};
 use egui::{Color32, Rect, Vec2, pos2};
 
 /// The community the Communities page shows.
 pub(crate) fn picked_id() -> egui::Id {
-    egui::Id::new("communities-picked")
+    egui::Id::unique("communities-picked")
 }
 
 /// The community `chat` belongs to, as last loaded.
-pub(crate) fn of(app: &mut App, chat: &str) -> Option<CommunityInfo> {
+pub(crate) fn of(app: &mut App, chat: &str) -> Option<PlusCommunity> {
     let (id, _) = super::plus_pages::community_of(app, chat)?;
-    match &app.communities {
+    match &app.plus_communities {
         Some(Ok(communities)) => communities.iter().find(|found| found.id == id).cloned(),
         _ => None,
     }
@@ -243,7 +243,7 @@ pub(crate) fn header_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette,
 
 /// A community's groups in WhatsApp's order: Announcements, then those
 /// joined, then those to join.
-pub(crate) fn ordered(community: &CommunityInfo) -> Vec<(String, String, bool)> {
+pub(crate) fn ordered(community: &PlusCommunity) -> Vec<(String, String, bool)> {
     let announcements = community.announcements.as_deref();
     let mut groups: Vec<(String, String, bool)> = community
         .groups
@@ -269,7 +269,7 @@ pub(crate) fn ordered(community: &CommunityInfo) -> Vec<(String, String, bool)> 
 }
 
 /// Community info, as the Communities page's right pane shows a picked one.
-pub(crate) fn info(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo) {
+pub(crate) fn info(app: &mut App, ui: &mut egui::Ui, community: &PlusCommunity) {
     let palette = app.palette;
     egui::ScrollArea::vertical()
         .id_salt(("community-info", &community.id))

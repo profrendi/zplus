@@ -18,7 +18,7 @@ fn page_height(ui: &egui::Ui) -> f32 {
 /// Whether the page was opened this frame (not drawn the frame before), to
 /// ask WhatsApp for what it shows.
 fn opened(ui: &egui::Ui, salt: &str) -> bool {
-    let id = egui::Id::new(("plus-page-seen", salt));
+    let id = egui::Id::unique(("plus-page-seen", salt));
     let pass = ui.ctx().cumulative_pass_nr();
     let last: Option<u64> = ui.ctx().data(|data| data.get_temp(id));
     ui.ctx().data_mut(|data| data.insert_temp(id, pass));
@@ -44,7 +44,7 @@ fn header(ui: &mut egui::Ui, app: &mut App, title: &str, note: &str) {
 }
 
 fn field(ui: &mut egui::Ui, id: &str, hint: &str, multiline: bool) -> String {
-    let id = egui::Id::new(("plus-field", id));
+    let id = egui::Id::unique(("plus-field", id));
     let mut text: String = ui.data(|data| data.get_temp(id)).unwrap_or_default();
     let editor = if multiline {
         egui::TextEdit::multiline(&mut text).desired_rows(2)
@@ -57,7 +57,7 @@ fn field(ui: &mut egui::Ui, id: &str, hint: &str, multiline: bool) -> String {
 }
 
 fn clear_field(ui: &egui::Ui, id: &str) {
-    ui.data_mut(|data| data.remove::<String>(egui::Id::new(("plus-field", id))));
+    ui.data_mut(|data| data.remove::<String>(egui::Id::unique(("plus-field", id))));
 }
 
 // The pages' picture textures, the last few only, so looking through many
@@ -68,7 +68,7 @@ fn clear_field(ui: &egui::Ui, id: &str) {
 struct KeptPictures(std::collections::VecDeque<(String, egui::TextureHandle)>);
 
 fn kept_id() -> egui::Id {
-    egui::Id::new("plus-pages-kept-pictures")
+    egui::Id::unique("plus-pages-kept-pictures")
 }
 
 /// ZFPlus: lets the pages' pictures go now (a status viewer closed).
@@ -158,7 +158,7 @@ pub(crate) fn picture_texture(
 }
 
 fn show_picture(ui: &mut egui::Ui, texture: &egui::TextureHandle, room: Vec2) {
-    let size = texture.size_vec2();
+    let size = texture.resolution_vec2();
     let scale = (room.x / size.x).min(room.y / size.y).min(1.0);
     ui.add(egui::Image::new(texture).fit_to_exact_size(size * scale));
 }
@@ -180,8 +180,8 @@ pub(crate) fn when(timestamp: i64) -> String {
     let Ok(at) = jiff::Timestamp::from_second(timestamp) else {
         return String::new();
     };
-    let at = at.to_zoned(zone.clone());
-    let today = jiff::Timestamp::now().to_zoned(zone).date();
+    let at = at.to_zoned_datetime(zone.clone());
+    let today = jiff::Timestamp::now().to_zoned_datetime(zone).date();
     if at.date() == today {
         format!("Today at {}", at.strftime("%H:%M"))
     } else {
@@ -320,7 +320,7 @@ pub(crate) fn status_seconds(post: &StatusPost) -> f64 {
 /// Who posted, newest first, each with their updates newest first.
 fn status_senders(app: &App) -> Vec<(String, Vec<StatusPost>)> {
     let mut senders: Vec<(String, Vec<StatusPost>)> = Vec::new();
-    for post in &app.statuses {
+    for post in &app.plus_statuses {
         match senders
             .iter_mut()
             .find(|(sender, _)| *sender == post.sender)
@@ -351,13 +351,13 @@ fn status_order(senders: &[(String, Vec<StatusPost>)]) -> Vec<String> {
 /// sender their status was seen.
 pub fn status(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
-    let loaded_id = egui::Id::new("status-loaded-at");
+    let loaded_id = egui::Id::unique("status-loaded-at");
     let now = ui.input(|input| input.time);
     if opened(ui, "status") {
         app.actions.push(Action::Plus(PlusRequest::LoadStatuses));
         // ZFPlus: the privacy lists are asked of WhatsApp at most every
         // five minutes, not each time the page opens.
-        let asked_id = egui::Id::new("status-privacy-asked-at");
+        let asked_id = egui::Id::unique("status-privacy-asked-at");
         let asked: Option<f64> = ui.data(|data| data.get_temp(asked_id));
         if asked.is_none_or(|at| now - at > 300.0) {
             app.actions
@@ -380,7 +380,7 @@ pub fn status(app: &mut App, ui: &mut egui::Ui) {
     }
     let senders = status_senders(app);
     let order = status_order(&senders);
-    let view_id = egui::Id::new("status-view");
+    let view_id = egui::Id::unique("status-view");
     let view: StatusView = ui.data(|data| data.get_temp(view_id)).unwrap_or_default();
     // ZFPlus: updates opened from a ringed picture in the chat list go back
     // there (the chat still open) once their viewer closes.
@@ -569,7 +569,7 @@ fn status_list(
     );
     let plus = ui.interact(
         egui::Rect::from_center_size(badge, Vec2::splat(22.0)),
-        egui::Id::new("status-mine-plus"),
+        egui::Id::unique("status-mine-plus"),
         egui::Sense::click(),
     );
     egui::Popup::menu(&plus)
@@ -700,7 +700,7 @@ fn status_list(
         }
     }
     if !muted.is_empty() {
-        let open_id = egui::Id::new("status-muted-open");
+        let open_id = egui::Id::unique("status-muted-open");
         let mut open: bool = ui.data(|data| data.get_temp(open_id)).unwrap_or(false);
         ui.add_space(10.0);
         let title = format!(
@@ -792,8 +792,8 @@ pub(crate) fn upscale(picture: &image::DynamicImage, scale: u32) -> image::Dynam
 /// Writing a text status on its colour, or a photo with a caption.
 fn status_composer(ui: &mut egui::Ui, app: &mut App, photo: bool, view: &mut StatusView) {
     let palette = app.palette;
-    let color_id = egui::Id::new("status-color");
-    let photo_id = egui::Id::new("status-photo");
+    let color_id = egui::Id::unique("status-color");
+    let photo_id = egui::Id::unique("status-photo");
     let mut color: [u8; 4] = ui
         .data(|data| data.get_temp(color_id))
         .unwrap_or(STATUS_COLORS[0]);
@@ -812,7 +812,7 @@ fn status_composer(ui: &mut egui::Ui, app: &mut App, photo: bool, view: &mut Sta
     );
     ui.add_space(10.0);
     let [r, g, b, _] = color;
-    let id = egui::Id::new(("plus-field", "status-text"));
+    let id = egui::Id::unique(("plus-field", "status-text"));
     let mut text: String = ui.data(|data| data.get_temp(id)).unwrap_or_default();
     if photo {
         ui.horizontal(|ui| {
@@ -973,10 +973,10 @@ fn status_composer(ui: &mut egui::Ui, app: &mut App, photo: bool, view: &mut Sta
 fn status_privacy(ui: &mut egui::Ui, app: &mut App, view: &mut StatusView) {
     use crate::model::StatusAudience;
     let palette = app.palette;
-    let draft_id = egui::Id::new("status-privacy-draft");
+    let draft_id = egui::Id::unique("status-privacy-draft");
     // What WhatsApp said when the draft began: a newer answer replaces a
     // draft nobody has touched, so the lists come in as they arrive.
-    let base_id = egui::Id::new("status-privacy-base");
+    let base_id = egui::Id::unique("status-privacy-base");
     let base: Option<(StatusAudience, Vec<String>)> = ui.data(|data| data.get_temp(base_id));
     let now_known = app.status_privacy.clone().unwrap_or_default();
     let mut draft: (StatusAudience, Vec<String>) =
@@ -1157,7 +1157,7 @@ pub(crate) fn saved_people(app: &App) -> std::rc::Rc<Vec<(String, String)>> {
 pub fn channels(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     header(ui, app, "Channels", "");
-    let search_id = egui::Id::new("channels-search");
+    let search_id = egui::Id::unique("channels-search");
     let mut search: String = ui.data(|data| data.get_temp(search_id)).unwrap_or_default();
     let needle = crate::util::search_key(search.trim());
     // ZFPlus: channels that came without a name (a new link's history
@@ -1167,7 +1167,7 @@ pub fn channels(app: &mut App, ui: &mut egui::Ui) {
         .iter()
         .any(|chat| chat.id.ends_with("@newsletter") && chat.name.trim().is_empty());
     if unnamed {
-        let asked_id = egui::Id::new("plus-channel-names-asked");
+        let asked_id = egui::Id::unique("plus-channel-names-asked");
         let now = ui.input(|input| input.time);
         let asked: Option<f64> = ui.data(|data| data.get_temp(asked_id));
         if asked.is_none_or(|at| now - at > 60.0) {
@@ -1198,7 +1198,7 @@ pub fn channels(app: &mut App, ui: &mut egui::Ui) {
         .collect();
     followed.sort_by_key(|channel| std::cmp::Reverse(channel.3));
     let mut mode: u8 = ui
-        .data(|data| data.get_temp(egui::Id::new("channels-mode")))
+        .data(|data| data.get_temp(egui::Id::unique("channels-mode")))
         .unwrap_or(0);
     panes(
         ui,
@@ -1316,7 +1316,7 @@ pub fn channels(app: &mut App, ui: &mut egui::Ui) {
     );
     ui.data_mut(|data| {
         data.insert_temp(search_id, search);
-        data.insert_temp(egui::Id::new("channels-mode"), mode);
+        data.insert_temp(egui::Id::unique("channels-mode"), mode);
     });
 }
 
@@ -1328,14 +1328,14 @@ pub fn communities(app: &mut App, ui: &mut egui::Ui) {
         app.actions.push(Action::Plus(PlusRequest::LoadCommunities));
     }
     header(ui, app, "Communities", "");
-    let expanded_id = egui::Id::new("communities-expanded");
+    let expanded_id = egui::Id::unique("communities-expanded");
     let mut expanded: std::collections::HashSet<String> = ui
         .data(|data| data.get_temp(expanded_id))
         .unwrap_or_default();
     panes(
         ui,
         app,
-        |ui, app| match app.communities.clone() {
+        |ui, app| match app.plus_communities.clone() {
             None => {
                 theme::text(ui, "Asking WhatsApp…", theme::regular(13.0), palette.dim);
             }
@@ -1415,7 +1415,7 @@ pub fn communities(app: &mut App, ui: &mut egui::Ui) {
             // A picked community, as Community info shows it.
             let picked: Option<String> =
                 ui.data(|data| data.get_temp(super::plus_community::picked_id()));
-            let shown = match (&picked, &app.communities) {
+            let shown = match (&picked, &app.plus_communities) {
                 (Some(id), Some(Ok(communities))) => {
                     communities.iter().find(|found| found.id == *id).cloned()
                 }
@@ -1572,7 +1572,7 @@ pub(crate) fn community_of(app: &mut App, chat: &str) -> Option<(String, String)
     thread_local! {
         static ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
-    match &app.communities {
+    match &app.plus_communities {
         None => {
             if app.link.is_connected() && !ASKED.with(|asked| asked.replace(true)) {
                 app.actions.push(Action::Plus(PlusRequest::LoadCommunities));
@@ -1672,6 +1672,7 @@ pub(crate) fn list_popup(
                     let width = ui.available_width();
                     let field = super::widgets::search_field(
                         ui,
+                        app.locale,
                         &palette,
                         key.with("field"),
                         &mut needle,

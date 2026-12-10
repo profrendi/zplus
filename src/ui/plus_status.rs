@@ -24,15 +24,15 @@ use egui::{Color32, Rect, Vec2, pos2};
 
 /// The people the viewer plays through, in order, as the list stood.
 pub(crate) fn queue_id() -> egui::Id {
-    egui::Id::new("status-stage-queue")
+    egui::Id::unique("status-stage-queue")
 }
 
 fn focus_id() -> egui::Id {
-    egui::Id::new("status-stage-focus")
+    egui::Id::unique("status-stage-focus")
 }
 
 fn reply_id() -> egui::Id {
-    egui::Id::new("status-stage-reply")
+    egui::Id::unique("status-stage-reply")
 }
 
 /// Zoom and offset of the update on its own.
@@ -73,7 +73,7 @@ pub(crate) fn open(
 struct Backdrop(String, egui::TextureHandle);
 
 fn backdrop_id() -> egui::Id {
-    egui::Id::new("plus-status-backdrop")
+    egui::Id::unique("plus-status-backdrop")
 }
 
 /// ZFPlus: lets go of the backdrop once the Status page is closed.
@@ -143,7 +143,7 @@ fn round_button(
     let response = ui
         .interact(
             rect,
-            egui::Id::new(("status-stage-button", tip)),
+            egui::Id::unique(("status-stage-button", tip)),
             egui::Sense::click(),
         )
         .on_hover_text(tip)
@@ -215,7 +215,11 @@ pub(crate) fn stage(
     if !post.seen {
         app.actions
             .push(Action::Plus(PlusRequest::StatusSeen(post.id.clone())));
-        for kept in app.statuses.iter_mut().filter(|kept| kept.id == post.id) {
+        for kept in app
+            .plus_statuses
+            .iter_mut()
+            .filter(|kept| kept.id == post.id)
+        {
             kept.seen = true;
         }
     }
@@ -246,7 +250,7 @@ pub(crate) fn stage(
         .is_some_and(|result| matches!(result, Err(error) if !error.is_empty()));
     let reply_focused = ctx.memory(|memory| memory.has_focus(reply_id()));
     // Typing a reply holds the update, as WhatsApp does.
-    let held_id = egui::Id::new("status-stage-held");
+    let held_id = egui::Id::unique("status-stage-held");
     let held: bool = ctx.data(|data| data.get_temp(held_id)).unwrap_or(false);
     let (started, paused) = match (reply_focused, held, paused) {
         (true, false, None) => {
@@ -262,7 +266,7 @@ pub(crate) fn stage(
     let video = (post.kind == StatusKind::Video)
         .then(|| app.video.status(&key))
         .flatten();
-    let began_id = egui::Id::new("status-video-began");
+    let began_id = egui::Id::unique("status-video-began");
     let begun = ctx
         .data(|data| data.get_temp::<String>(began_id))
         .as_deref()
@@ -389,7 +393,7 @@ pub(crate) fn stage(
     let shown: Option<egui::TextureHandle> = {
         let probe = egui::Ui::new(
             ctx.clone(),
-            egui::Id::new("status-stage-probe"),
+            egui::Id::unique("status-stage-probe"),
             egui::UiBuilder::new().max_rect(screen),
         );
         let frame = video.as_ref().and_then(|state| state.frame.clone());
@@ -407,7 +411,7 @@ pub(crate) fn stage(
             }),
         }
     };
-    egui::Area::new(egui::Id::new("status-stage"))
+    egui::Area::new(egui::Id::unique("status-stage"))
         .order(egui::Order::Foreground)
         .fixed_pos(screen.min)
         .movable(false)
@@ -430,7 +434,7 @@ pub(crate) fn stage(
             };
             match (&behind, post.kind) {
                 (Some(texture), _) => {
-                    let cover = covering(texture.size_vec2(), rect);
+                    let cover = covering(texture.resolution_vec2(), rect);
                     painter.image(
                         texture.id(),
                         cover,
@@ -452,7 +456,7 @@ pub(crate) fn stage(
                 let input = ui.input(|input| (input.smooth_scroll_delta.y, input.zoom_delta()));
                 let surface = ui.interact(
                     rect,
-                    egui::Id::new("status-stage-focus-surface"),
+                    egui::Id::unique("status-stage-focus-surface"),
                     egui::Sense::click_and_drag(),
                 );
                 if surface.hovered() {
@@ -469,7 +473,7 @@ pub(crate) fn stage(
                 }
                 match (&shown, post.kind) {
                     (Some(texture), StatusKind::Image | StatusKind::Video) => {
-                        let fit = fitted(texture.size_vec2(), room);
+                        let fit = fitted(texture.resolution_vec2(), room);
                         let zoomed = Rect::from_center_size(
                             fit.center() + state.pan,
                             fit.size() * state.zoom,
@@ -593,7 +597,7 @@ pub(crate) fn stage(
                 let height = (bottom - top).max(160.0);
                 let aspect = match (&shown, post.kind) {
                     (Some(texture), StatusKind::Image | StatusKind::Video) => {
-                        let size = texture.size_vec2();
+                        let size = texture.resolution_vec2();
                         size.x / size.y.max(1.0)
                     }
                     _ => 9.0 / 16.0,
@@ -605,7 +609,7 @@ pub(crate) fn stage(
                 );
                 let media = ui.interact(
                     column,
-                    egui::Id::new("status-stage-media"),
+                    egui::Id::unique("status-stage-media"),
                     egui::Sense::click(),
                 );
                 match (&shown, post.kind) {
@@ -613,7 +617,7 @@ pub(crate) fn stage(
                         painter.rect_filled(column, 0.0, Color32::BLACK);
                         painter.image(
                             texture.id(),
-                            fitted(texture.size_vec2(), column),
+                            fitted(texture.resolution_vec2(), column),
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                             Color32::WHITE,
                         );
@@ -902,7 +906,7 @@ pub(crate) fn stage(
     // On its own, a picture or text waits as long as it is looked at (the
     // timer holds), and a video plays without moving on when it ends; back
     // in the column, a hold made by opening it lets go.
-    let held_id = egui::Id::new("status-stage-focus-held");
+    let held_id = egui::Id::unique("status-stage-focus-held");
     let focus_held: bool = ctx.data(|data| data.get_temp(held_id)).unwrap_or(false);
     let next = match (was_focused, focus.is_some(), next) {
         (false, true, None) if post.kind != StatusKind::Video && paused.is_none() => {
@@ -990,7 +994,7 @@ fn reply_bar(ui: &mut egui::Ui, app: &mut App, post: &StatusPost, column: Rect, 
         pos2(rect.center().x, rect.bottom() - 44.0),
         Vec2::new(width, 46.0),
     );
-    let text_id = egui::Id::new("status-stage-reply-text");
+    let text_id = egui::Id::unique("status-stage-reply-text");
     let mut text: String = ui.data(|data| data.get_temp(text_id)).unwrap_or_default();
     let mut send: Option<String> = None;
     // Emoji to add to the reply.
@@ -1034,7 +1038,7 @@ fn reply_bar(ui: &mut egui::Ui, app: &mut App, post: &StatusPost, column: Rect, 
             .text_color(Color32::WHITE)
             .font(theme::regular(15.0))
             .frame(egui::Frame::NONE)
-            .vertical_align(egui::Align::Center),
+            .align(egui::Align2::LEFT_CENTER),
     );
     let typed = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     if typed {
@@ -1046,7 +1050,7 @@ fn reply_bar(ui: &mut egui::Ui, app: &mut App, post: &StatusPost, column: Rect, 
         let quick = ui
             .interact(
                 spot,
-                egui::Id::new(("status-stage-quick", emoji)),
+                egui::Id::unique(("status-stage-quick", emoji)),
                 egui::Sense::click(),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1115,7 +1119,7 @@ fn viewers(ui: &mut egui::Ui, app: &mut App, post: &StatusPost, column: Rect, re
     let button = ui
         .interact(
             spot,
-            egui::Id::new("status-stage-viewers"),
+            egui::Id::unique("status-stage-viewers"),
             egui::Sense::click(),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1227,14 +1231,14 @@ pub(crate) fn paint_ring(
 
 /// ZFPlus: set while updates opened from the chat list are on screen.
 pub(crate) fn return_id() -> egui::Id {
-    egui::Id::new("plus-status-return-to-chat")
+    egui::Id::unique("plus-status-return-to-chat")
 }
 
 /// ZFPlus: opens `sender`'s updates in the Status page's viewer, from a
 /// ringed picture in the chat list.
 pub(crate) fn open_from_list(app: &mut App, ui: &egui::Ui, sender: &str) {
     let mut posts: Vec<StatusPost> = app
-        .statuses
+        .plus_statuses
         .iter()
         .filter(|post| post.sender == sender)
         .cloned()
@@ -1244,7 +1248,7 @@ pub(crate) fn open_from_list(app: &mut App, ui: &egui::Ui, sender: &str) {
     let now = ui.input(|input| input.time);
     let view = open(ui, sender, first, vec![sender.to_owned()], now);
     ui.data_mut(|data| {
-        data.insert_temp(egui::Id::new("status-view"), view);
+        data.insert_temp(egui::Id::unique("status-view"), view);
         data.insert_temp(return_id(), true);
     });
     app.actions
@@ -1255,7 +1259,7 @@ pub(crate) fn open_from_list(app: &mut App, ui: &egui::Ui, sender: &str) {
 /// updates. Whether the picture took the click.
 pub(crate) fn list_ring(app: &mut App, ui: &mut egui::Ui, avatar: Rect, chat: &str) -> bool {
     // Statuses load with the list, and again every five minutes.
-    let loaded = egui::Id::new("plus-ring-statuses-loaded");
+    let loaded = egui::Id::unique("plus-ring-statuses-loaded");
     let now = ui.input(|input| input.time);
     let last: Option<f64> = ui.ctx().data(|data| data.get_temp(loaded));
     if crate::plus_data::loaded() && last.is_none_or(|at| now - at > 300.0) {
@@ -1273,7 +1277,11 @@ pub(crate) fn list_ring(app: &mut App, ui: &mut egui::Ui, avatar: Rect, chat: &s
         if rings.0 != pass {
             let mut all: std::collections::HashMap<String, Vec<(i64, bool)>> =
                 std::collections::HashMap::new();
-            for post in app.statuses.iter().filter(|post| !post.mine && !post.muted) {
+            for post in app
+                .plus_statuses
+                .iter()
+                .filter(|post| !post.mine && !post.muted)
+            {
                 all.entry(post.sender.clone())
                     .or_default()
                     .push((post.timestamp, post.seen));
@@ -1304,7 +1312,7 @@ pub(crate) fn list_ring(app: &mut App, ui: &mut egui::Ui, avatar: Rect, chat: &s
     let response = ui
         .interact(
             avatar.expand(3.0),
-            ui.id().with(("plus-ring", chat)),
+            ui.scope_id().with(("plus-ring", chat)),
             egui::Sense::click(),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand)

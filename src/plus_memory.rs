@@ -394,7 +394,7 @@ static TRIM_SOON: AtomicU64 = AtomicU64::new(0);
 /// open, which is the jump from 70 MB to 200 MB opening one picture.
 pub fn drop_decoded(ctx: &egui::Context, uri: &str, texture: egui::TextureId) {
     // Once per texture: a picture opened again is decoded again.
-    let dropped = egui::Id::new(("plus-decoded-dropped", uri, texture));
+    let dropped = egui::Id::unique(("plus-decoded-dropped", uri, texture));
     if ctx
         .data(|data| data.get_temp::<bool>(dropped))
         .unwrap_or(false)

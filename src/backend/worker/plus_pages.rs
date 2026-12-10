@@ -6,13 +6,13 @@
 //! does not tell its sender. A photo or video is fetched only when asked.
 
 use super::*;
-use crate::model::{CatalogItem, CommunityInfo, PlusAnswer, PlusRequest, StatusKind, StatusPost};
+use crate::model::{CatalogItem, PlusAnswer, PlusCommunity, PlusRequest, StatusKind, StatusPost};
 
 impl Worker {
     pub(super) fn plus_request(&mut self, request: PlusRequest) {
         match request {
             PlusRequest::LoadStatuses => {
-                self.emit_statuses();
+                self.plus_emit_statuses();
                 self.plus_read_status_mutes();
             }
             PlusRequest::StatusMutesRead { complete } => self.plus_status_mutes_read(complete),
@@ -103,7 +103,7 @@ impl Worker {
                 {
                     log::warn!("a posted status was not kept: {error}");
                 }
-                self.emit_statuses();
+                self.plus_emit_statuses();
             }
             PlusRequest::LoadStatusPrivacy => {
                 self.emit_status_privacy();
@@ -294,7 +294,7 @@ impl Worker {
         if let Err(error) = self.archive.plus_add_status(
             &info.id,
             &sender,
-            info.timestamp.timestamp(),
+            info.timestamp.as_secs(),
             &message.encode_to_vec(),
         ) {
             log::warn!("a status update was not kept: {error}");
@@ -394,7 +394,7 @@ impl Worker {
             seen.len()
         );
         if unmuted > 0 {
-            self.emit_statuses();
+            self.plus_emit_statuses();
         }
     }
 
@@ -441,7 +441,7 @@ impl Worker {
         }
     }
 
-    pub(super) fn emit_statuses(&self) {
+    pub(super) fn plus_emit_statuses(&self) {
         let me = self.me();
         let seen = self.archive.plus_seen_statuses().unwrap_or_default();
         let muted = self.archive.plus_muted_status_senders().unwrap_or_default();
@@ -950,7 +950,9 @@ impl Worker {
         }
         let entry = self.archive.plus_status_entry(&id).ok().flatten();
         let Some((sender, raw)) = entry else {
-            self.emit(Event::Error("That status is no longer here.".to_owned()));
+            self.emit(Event::Error(
+                crate::i18n::gettext(self.locale, "That status is no longer here.").into_owned(),
+            ));
             return;
         };
         let Ok(quoted) = wa::Message::decode_from_slice(&raw) else {
@@ -958,7 +960,8 @@ impl Worker {
         };
         let (Some(client), Some(jid)) = (self.connected_client(), Self::jid_of(&sender)) else {
             self.emit(Event::Error(
-                "Connect to WhatsApp to reply to a status.".to_owned(),
+                crate::i18n::gettext(self.locale, "Connect to WhatsApp to reply to a status.")
+                    .into_owned(),
             ));
             return;
         };
@@ -1135,7 +1138,7 @@ impl Worker {
         if viewer == me {
             return;
         }
-        let at = receipt.timestamp.timestamp();
+        let at = receipt.timestamp.as_secs();
         for id in &receipt.message_ids {
             let ours = matches!(
                 self.archive.plus_status_entry(id),
@@ -1156,7 +1159,7 @@ impl Worker {
             .meta(COMMUNITIES_KEPT)
             .ok()
             .flatten()
-            .and_then(|json| serde_json::from_str::<Vec<CommunityInfo>>(&json).ok());
+            .and_then(|json| serde_json::from_str::<Vec<PlusCommunity>>(&json).ok());
         if let Some(kept) = &kept {
             for community in kept {
                 remember_community(&community.id);
@@ -1228,7 +1231,7 @@ impl Worker {
                         remember_community(&overview.id.to_string());
                         (
                             order,
-                            CommunityInfo {
+                            PlusCommunity {
                                 id: overview.id.to_string(),
                                 name: overview.subject.unwrap_or_else(|| "Community".to_owned()),
                                 groups,
@@ -1245,7 +1248,7 @@ impl Worker {
                         )
                     });
                 }
-                let mut communities: Vec<(usize, CommunityInfo)> = Vec::new();
+                let mut communities: Vec<(usize, PlusCommunity)> = Vec::new();
                 while let Some(done) = asking.join_next().await {
                     if let Ok(found) = done {
                         communities.push(found);
@@ -1280,7 +1283,7 @@ impl Worker {
     /// through the `user_status_mute` app-state action.
     fn plus_mute_status(&mut self, sender: String, muted: bool) {
         self.plus_set_status_muted_everywhere(&sender, &sender, muted);
-        self.emit_statuses();
+        self.plus_emit_statuses();
         let Some(client) = self.client.clone() else {
             crate::plus_warn!(target: "plus:status", "status mute kept here only: not connected");
             return;

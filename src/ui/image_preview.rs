@@ -1003,7 +1003,7 @@ fn video(
     let media = Rect::from_center_size(stage.center(), size);
     // ZFPlus: a clip zooms too: the wheel (or a pinch) over it, and a drag
     // moves it while larger. The controls stay where the clip fits.
-    let zoom_id = egui::Id::new(("viewer-clip-zoom", message));
+    let zoom_id = egui::Id::unique(("viewer-clip-zoom", message));
     let (mut zoom, mut pan): (f32, Vec2) = ui
         .data(|data| data.get_temp(zoom_id))
         .unwrap_or((1.0, Vec2::ZERO));

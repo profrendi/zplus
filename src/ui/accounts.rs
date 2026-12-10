@@ -246,7 +246,7 @@ fn account_row(app: &App, ui: &mut egui::Ui, entry: &Entry) -> Option<RowClick> 
     super::focus::name_button(ui.ctx(), &remove_label, remove.id);
     theme::reveal_focus(&remove);
     remove.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &remove_label)
+        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &remove_label)
     });
     #[cfg(any(test, feature = "demo"))]
     super::focus::name_button(ui.ctx(), &bell_label(app, entry), bell.id);

@@ -910,8 +910,7 @@ fastframe_icons::icons! {
         Sparkles => "sparkles",
         ImagePlus => "image-plus",
         LayoutGrid => "layout-grid",
-        // ZFPlus: the Status, Channels and Business tools pages.
-        CircleDashed => "circle-dashed",
+        // ZFPlus: the Channels and Business tools pages.
         Radio => "radio",
         Briefcase => "briefcase",
         ArrowLeft => lucide "arrow-left",
@@ -987,8 +986,6 @@ fastframe_icons::icons! {
         // ZFPlus: mirroring in the picture editor.
         FlipHorizontal => "flip-horizontal",
         FlipVertical => "flip-vertical",
-        // ZFPlus: the attach menu's camera.
-        Camera => "camera",
         // ZFPlus: the picture editor's drawing tools.
         Crop => "crop",
         DrawArrow => "move-up-right",

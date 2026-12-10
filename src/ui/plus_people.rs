@@ -95,7 +95,7 @@ pub(crate) fn picker_with(
         ui.add_space(6.0);
     }
     // The search.
-    let search_id = egui::Id::new((salt, "search"));
+    let search_id = egui::Id::unique((salt, "search"));
     let mut search: String = ui.data(|data| data.get_temp(search_id)).unwrap_or_default();
     egui::Frame::new()
         .fill(palette.surface_hover)
@@ -106,7 +106,7 @@ pub(crate) fn picker_with(
                 theme::icon(ui, Icon::Search, 16.0, palette.secondary);
                 ui.add(
                     egui::TextEdit::singleline(&mut search)
-                        .id(egui::Id::new((salt, "search-field")))
+                        .id(egui::Id::unique((salt, "search-field")))
                         .hint_text("Search name or number")
                         .frame(egui::Frame::NONE)
                         .desired_width(f32::INFINITY),

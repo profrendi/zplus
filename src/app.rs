@@ -2911,7 +2911,7 @@ impl App {
         let applied = (plus.saver, plus.saver_parts);
         // Applied once the choice has held a second, so quick clicks back
         // and forth reload the pictures once.
-        let since_id = egui::Id::new("plus-saver-changed-at");
+        let since_id = egui::Id::unique("plus-saver-changed-at");
         let now = ctx.input(|input| input.time);
         if applied == self.plus_saver_applied {
             ctx.data_mut(|data| data.remove::<f64>(since_id));
@@ -2931,7 +2931,7 @@ impl App {
         } else {
             ctx.data_mut(|data| data.remove::<f64>(since_id));
             self.plus_saver_applied = applied;
-            crate::animation::release(ctx, egui::Id::new("default"));
+            crate::animation::release(ctx, egui::Id::unique("default"));
             ctx.forget_all_images();
             crate::plus_memory::trim_soon();
             crate::plus_info!(target: "plus:saver", "applied (on {}, parts {:07b})", applied.0, applied.1);

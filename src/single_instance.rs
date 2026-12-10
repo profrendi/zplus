@@ -119,6 +119,7 @@ pub fn acquire(dir: &Path, waker: &crate::backend::Waker, verb: &str) -> Outcome
     if crate::channel::NIGHTLY {
         return Outcome::Only(Guard {
             commands,
+            legacy: None,
             _claim: claim,
         });
     }

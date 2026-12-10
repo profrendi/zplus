@@ -423,6 +423,7 @@ mod bench {
                 full_name: (index % 17 == 0).then(|| format!("Saved Person {index}")),
                 first_name: None,
                 push_name: (index % 3 == 0).then(|| format!("Profile {index}")),
+                saved: index % 17 == 0,
             };
             app.contacts.insert(id, contact);
         }

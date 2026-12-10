@@ -67,7 +67,7 @@ struct State {
 }
 
 fn state_id() -> egui::Id {
-    egui::Id::new("plus-new-chat")
+    egui::Id::unique("plus-new-chat")
 }
 
 /// Opens the dialog.
@@ -144,7 +144,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .shadow(palette.modal_shadow());
     let mut close = false;
     let mut start = None;
-    let response = egui::Modal::new(egui::Id::new("plus-new-chat-modal"))
+    let response = egui::Modal::new(egui::Id::unique("plus-new-chat-modal"))
         .frame(frame)
         .backdrop_color(palette.shadow)
         .show(ctx, |ui| {
@@ -170,7 +170,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     .show(ui, |ui| {
                         ui.add(
                             egui::TextEdit::singleline(&mut state.number)
-                                .id(egui::Id::new("plus-new-chat-number"))
+                                .id(egui::Id::unique("plus-new-chat-number"))
                                 .hint_text(
                                     egui::RichText::new("812 3456 7890")
                                         .color(palette.dim)
