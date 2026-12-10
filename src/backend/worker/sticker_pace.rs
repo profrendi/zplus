@@ -144,4 +144,31 @@ mod tests {
         ));
         assert!(!rate_limited("Download failed with status: 403"));
     }
+
+    /// A media failure prints its status the way the library's
+    /// `MediaFailure` diagnostic does, which once read as neither gone nor
+    /// rate limited, so a favorite every host refused was asked for again
+    /// on every connection (#888).
+    #[test]
+    fn media_failure_diagnostics_are_read_too() {
+        let failure = |status: &str| {
+            format!(
+                "the CDN rejected the media reference: MediaFailure {{ preparation: None, \
+                 iq_kind: None, iq_code: None, http_status: {status}, io_kind: None, \
+                 media_validation: false, .. }}"
+            )
+        };
+        for code in ["403", "404", "410"] {
+            let error = failure(&format!("Some({code})"));
+            assert!(gone(&error), "{code} is gone");
+            assert!(!rate_limited(&error), "{code} is not a rate limit");
+        }
+        let limited = format!("every media host failed: {}", failure("Some(429)"));
+        assert!(rate_limited(&limited));
+        assert!(!gone(&limited));
+        assert!(!gone(&failure("Some(500)")));
+        assert!(!gone(&failure("Some(4030)")));
+        assert!(!gone(&failure("None")));
+        assert!(!rate_limited(&failure("None")));
+    }
 }

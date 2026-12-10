@@ -56,7 +56,7 @@ pub fn paint_rect(ui: &egui::Ui, rect: Rect, look: &Look) {
     match &look.image {
         Some(image) => {
             let texture = image_texture(ui.ctx(), image);
-            let uv = cover_uv(texture.size_vec2(), rect.size());
+            let uv = cover_uv(texture.resolution_vec2(), rect.size());
             painter.image(texture.id(), rect, uv, Color32::WHITE);
             return;
         }
@@ -71,7 +71,7 @@ pub fn paint_rect(ui: &egui::Ui, rect: Rect, look: &Look) {
         return;
     };
 
-    let tile = texture.size_vec2();
+    let tile = texture.resolution_vec2();
     if tile.x <= 0.0 || tile.y <= 0.0 {
         return;
     }
@@ -137,7 +137,7 @@ pub fn cover_uv(image: Vec2, area: Vec2) -> Rect {
 }
 
 fn image_texture_id() -> egui::Id {
-    egui::Id::new("chat-wallpaper-image")
+    egui::Id::unique("chat-wallpaper-image")
 }
 
 /// The custom image's texture, uploaded once per image and window.
@@ -182,7 +182,7 @@ pub(crate) fn texture_ids(ctx: &egui::Context) -> (Option<egui::TextureId>, egui
 
 fn texture(ctx: &egui::Context) -> Option<TextureHandle> {
     let cache = ctx.data_mut(|data| {
-        data.get_temp_mut_or_default::<Cache>(egui::Id::new("chat-wallpaper"))
+        data.get_temp_mut_or_default::<Cache>(egui::Id::unique("chat-wallpaper"))
             .clone()
     });
     let mut cached = cache
@@ -412,8 +412,8 @@ mod tests {
     #[test]
     fn default_tile_keeps_its_intrinsic_dimensions() {
         let image = rasterize().expect("default wallpaper SVG renders");
-        assert_eq!(image.size, [374, 666]);
-        assert!(image.pixels.iter().any(|pixel| pixel.a() != 0));
+        assert_eq!(image.resolution(), [374, 666]);
+        assert!(image.pixels().iter().any(|pixel| pixel.a() != 0));
     }
 
     #[test]
@@ -503,7 +503,7 @@ mod tests {
             std::fs::read(&small).unwrap(),
             std::fs::read(&chosen).unwrap()
         );
-        assert_eq!(decode(&small).unwrap().size, [64, 32]);
+        assert_eq!(decode(&small).unwrap().resolution(), [64, 32]);
         assert!(chosen.exists(), "the original stays where it was");
 
         // A large photo is scaled to the bound, keeps its shape, and
@@ -516,7 +516,7 @@ mod tests {
         let (width, height) = image::image_dimensions(&copy).unwrap();
         assert_eq!((width, height), (MAX_SIDE, 640));
         // ZFPlus: drawn at 1600 points at most, the stored copy untouched.
-        assert_eq!(decode(&copy).unwrap().size, [1600, 400]);
+        assert_eq!(decode(&copy).unwrap().resolution(), [1600, 400]);
 
         // Something that is not an image is refused and the copy survives.
         let text = root.path().join("notes.png");
@@ -566,7 +566,7 @@ mod tests {
             custom.sync(Some(&path), &waker);
         }
         let (generation, image) = custom.ready().expect("decoded");
-        assert_eq!(image.size, [20, 10]);
+        assert_eq!(image.resolution(), [20, 10]);
         custom.reload();
         custom.sync(Some(&path), &waker);
         assert!(custom.ready().is_none_or(|(next, _)| next > generation));
