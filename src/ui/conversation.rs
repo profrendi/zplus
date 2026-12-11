@@ -2151,6 +2151,18 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                     })
                                     .layouter(&mut layouter)
                                     .show(ui);
+                                // egui moves the caret on any pointer press, including a
+                                // secondary click. A modal menu also disables the field.
+                                // Keep the selection the menu acts on until it closes.
+                                if (egui::Popup::is_id_open(ui.ctx(), id.with("popup"))
+                                    || (ui.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary))
+                                        && output.response.response.contains_pointer()))
+                                    && let Some(range) = selection_before
+                                {
+                                    output.state.cursor.set_char_range(Some(range));
+                                    output.cursor_range = Some(range);
+                                    egui::TextEdit::store_state(ui.ctx(), id, output.state.clone());
+                                }
                                 // ZFPlus: Private Mode veils the draft
                                 // until the pointer is over the box.
                                 if crate::plus::get().blur_composer()
@@ -2168,18 +2180,6 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                         output.galley.rect.translate(output.galley_pos.to_vec2()),
                                         fill,
                                     );
-                                }
-                                // egui moves the caret on any pointer press, including a
-                                // secondary click. A modal menu also disables the field.
-                                // Keep the selection the menu acts on until it closes.
-                                if (egui::Popup::is_id_open(ui.ctx(), id.with("popup"))
-                                    || (ui.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary))
-                                        && output.response.response.contains_pointer()))
-                                    && let Some(range) = selection_before
-                                {
-                                    output.state.cursor.set_char_range(Some(range));
-                                    output.cursor_range = Some(range);
-                                    egui::TextEdit::store_state(ui.ctx(), id, output.state.clone());
                                 }
                                 for (start, length, cluster) in &clusters {
                                     let Some(bounds) = crate::bidi::char_bounds(
