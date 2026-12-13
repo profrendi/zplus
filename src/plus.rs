@@ -38,6 +38,9 @@ pub struct PlusSettings {
     /// as WA Web Plus's "Disable calls" does (`crate::plus_calls`).
     pub disable_calls: bool,
     pub restore_deleted: bool,
+    /// The unread count is left off the taskbar or Dock icon and the tray
+    /// icon, as WA Web Plus leaves it off the tab's title and icon.
+    pub hide_unread_count: bool,
     /// Lock the app (with an app lock password set) as soon as its window
     /// is minimized or closed to the tray.
     #[serde(alias = "lock_when_away")]
@@ -123,6 +126,7 @@ impl Default for PlusSettings {
             hide_online: false,
             disable_calls: false,
             restore_deleted: false,
+            hide_unread_count: false,
             lock_on_minimize: false,
             lock_inactive_minutes: 0,
             auto_install_updates: true,
@@ -208,6 +212,13 @@ impl PlusSettings {
     pub fn restore_deleted(&self) -> bool {
         self.privacy_tricks && self.restore_deleted
     }
+    pub fn hide_unread_count(&self) -> bool {
+        self.privacy_tricks && self.hide_unread_count
+    }
+    /// `count` as the taskbar, Dock and tray icons may show it.
+    pub fn outside_unread(&self, count: u32) -> u32 {
+        if self.hide_unread_count() { 0 } else { count }
+    }
     pub fn notify_online(&self) -> bool {
         self.customizations && self.notify_online
     }
@@ -247,6 +258,12 @@ static CURRENT: LazyLock<RwLock<PlusSettings>> =
 /// The switches in effect now.
 pub fn get() -> PlusSettings {
     *CURRENT.read().unwrap_or_else(|p| p.into_inner())
+}
+
+/// The unread count to show outside the window (the taskbar or Dock icon
+/// and the tray icon): none while "Hide unread count" is on.
+pub fn outside_unread(count: u32) -> u32 {
+    get().outside_unread(count)
 }
 
 /// Publishes new switches to the interface and every worker.
@@ -1238,6 +1255,28 @@ pub fn away_lock_due(
         Ok(true)
     } else {
         Err(limit - elapsed)
+    }
+}
+
+#[cfg(test)]
+mod unread_tests {
+    use super::PlusSettings;
+
+    #[test]
+    fn the_unread_count_leaves_the_icons_only_when_asked() {
+        let mut settings = PlusSettings::default();
+        assert_eq!(settings.outside_unread(7), 7, "shown by default");
+        settings.hide_unread_count = true;
+        assert_eq!(settings.outside_unread(7), 0);
+        // The Privacy group's switch turns it off with the others.
+        settings.privacy_tricks = false;
+        assert_eq!(settings.outside_unread(7), 7);
+    }
+
+    #[test]
+    fn older_settings_keep_the_count() {
+        let settings: PlusSettings = serde_json::from_str("{\"private_mode\":true}").unwrap();
+        assert!(!settings.hide_unread_count);
     }
 }
 

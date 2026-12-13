@@ -41,6 +41,7 @@ pub const INVENTORY: &[(Place, &str)] = &[
     (Place::Settings, "Play audio messages privately"),
     (Place::Settings, "Disable read receipts"),
     (Place::Settings, "Hide online status (Invisible Mode)"),
+    (Place::Settings, "Hide unread count"),
     (Place::Settings, "Blur strength"),
     // Enhancements · Customizations
     (Place::Settings, "Restore deleted messages"),

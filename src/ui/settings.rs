@@ -1297,6 +1297,11 @@ fn plus_sections() -> Vec<Section> {
             "When someone deletes a message for everyone, it stays in the chat here, marked Deleted, with its words or photo. Only messages this computer received before they were deleted; your own deletions still go.",
             |p| &mut p.restore_deleted,
         ),
+        Tick(
+            "Hide unread count",
+            "The number of unread chats is left off the taskbar (or Dock) icon and the tray icon, so nobody nearby sees it. Inside the window the counts stay.",
+            |p| &mut p.hide_unread_count,
+        ),
     ];
     let custom: Vec<PlusOption> = vec![
         Tick(

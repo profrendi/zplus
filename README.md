@@ -56,6 +56,7 @@ like WA Web Plus. Each group has a main switch and a list of checkboxes.
 | Invisible Mode | You never show as "online". |
 | Disable calls | Calls never ring or start on this computer: the call buttons go, and a call rings on your phone only, with a notification here saying who is calling. |
 | Restore deleted messages | Messages deleted for everyone stay visible, marked with 🚫. |
+| Hide unread count | The number of unread chats is left off the taskbar (or Dock) icon and the tray icon, so nobody nearby sees it; inside the window the counts stay. |
 | Eye button 👁 in the left rail | Turns Private Mode on and off in one click; can be hidden. |
 | Lock when minimized | With an app lock password set, ZFPlus locks as soon as it's minimized or closed to the tray. |
 | Lock when inactive | Locks after another window has been in front for 1–10 minutes (pick with − and +). |
@@ -265,6 +266,7 @@ daftar pilihan yang bisa dicentang.
 | Invisible Mode | Kamu tidak pernah terlihat "online". |
 | Matikan panggilan | Panggilan tidak pernah berdering atau dimulai di komputer ini: tombol telepon hilang, dan panggilan hanya berdering di HP, dengan notifikasi di sini yang menyebut siapa yang menelepon. |
 | Pulihkan pesan yang dihapus | Pesan yang dihapus untuk semua orang tetap bisa dibaca, dengan tanda 🚫. |
+| Sembunyikan jumlah belum dibaca | Jumlah chat yang belum dibaca tidak tampil di ikon taskbar (atau Dock) dan ikon tray, jadi orang di sekitar tidak melihatnya; di dalam jendela jumlahnya tetap ada. |
 | Tombol mata 👁 di sisi kiri | Menyalakan atau mematikan Private Mode dengan sekali klik; tombolnya juga bisa disembunyikan. |
 | Kunci saat diminimize | Kalau password app lock sudah dipasang, ZFPlus langsung terkunci saat diminimize atau ditutup ke tray. |
 | Kunci saat tidak aktif | Terkunci setelah jendela lain ada di depan selama 1–10 menit (atur dengan tombol − dan +). |
