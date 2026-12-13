@@ -2684,6 +2684,8 @@ impl App {
         self.sync_tray_colour(Instant::now());
         // The same count as the taskbar's; a new icon only when it shows.
         let count = self.unread_chat_count_everywhere();
+        // ZFPlus: "Hide unread count" leaves it off the tray icon.
+        let count = crate::plus::outside_unread(count);
         let level = crate::util::tray_badge_level(count);
         if level != self.tray_badge
             && let Some(tray) = &mut self.tray
@@ -13171,6 +13173,8 @@ impl App {
     /// reads it. The badge ignores repeats, so calling this each frame is cheap.
     fn sync_badge(&mut self) {
         let count = self.unread_chat_count_everywhere();
+        // ZFPlus: "Hide unread count" leaves it off the taskbar and Dock.
+        let count = crate::plus::outside_unread(count);
         if let Some(badge) = &mut self.badge {
             badge.set(count);
         }
