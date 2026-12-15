@@ -544,6 +544,8 @@ pub struct Settings {
     pub app_lock_hash: Option<String>,
     /// How long ZapFast may go unused before the app lock locks it.
     pub app_lock_after: AutoLock,
+    /// ZFPlus: the Enhancements page. Not last, where ZapFast adds its own.
+    pub plus: crate::plus::PlusSettings,
     /// Last window width in logical pixels (points at zoom 1), remembered
     /// across restarts; see [`fastframe_shell::window::Geometry`]. `None`
     /// uses the default size.
@@ -559,8 +561,6 @@ pub struct Settings {
     pub window_y: Option<f32>,
     /// Whether the window was maximized when it last closed.
     pub window_maximized: bool,
-    /// ZFPlus: the Enhancements page.
-    pub plus: crate::plus::PlusSettings,
 }
 
 impl Default for Settings {
@@ -613,12 +613,12 @@ impl Default for Settings {
             chat_lock_hint_dismissed: false,
             app_lock_hash: None,
             app_lock_after: AutoLock::default(),
+            plus: crate::plus::PlusSettings::default(),
             window_width: None,
             window_height: None,
             window_x: None,
             window_y: None,
             window_maximized: false,
-            plus: crate::plus::PlusSettings::default(),
         }
     }
 }
