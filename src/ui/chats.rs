@@ -1852,10 +1852,12 @@ fn results(app: &mut App, ui: &mut egui::Ui) {
                         // Out of the layout, like the virtualized chat list,
                         // but still announced: a screen reader keeps reading
                         // the results as it does everywhere else.
-                        let Some(announcement) = app
-                            .chat(id)
-                            .map(|chat| unread_announcement(locale, &app.chat_title(chat), chat))
-                        else {
+                        let Some(announcement) = app.chat(id).map(|chat| {
+                            let title = app.chat_title_without_phone(chat).unwrap_or_else(|| {
+                                format!("+{}", chat.phone().unwrap_or_default())
+                            });
+                            unread_announcement(locale, &title, chat)
+                        }) else {
                             continue;
                         };
                         ui.push_id(("chat", id), |ui| {
@@ -1881,9 +1883,8 @@ fn results(app: &mut App, ui: &mut egui::Ui) {
                     let Some(chat) = app.chat(id).cloned() else {
                         continue;
                     };
-                    let chat = &chat;
                     let response = ui
-                        .push_id(("chat", &chat.id), |ui| row(app, ui, chat))
+                        .push_id(("chat", &chat.id), |ui| row(app, ui, &chat))
                         .inner;
                     if reveal {
                         response.scroll_to_me(None);
@@ -1904,7 +1905,7 @@ fn results(app: &mut App, ui: &mut egui::Ui) {
                 }
                 for contact in &contacts {
                     ui.push_id(("contact", &contact.id), |ui| {
-                        contact_row(app, ui, contact, false)
+                        contact_row(app, ui, &contact.id, false)
                     });
                 }
             }
@@ -2052,12 +2053,12 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
 }
 
 /// A contact without a chat. Clicking starts one.
-pub(super) fn contact_row(app: &mut App, ui: &mut egui::Ui, contact: &Contact, selected: bool) {
-    let name = app.display_name(&contact.id);
-    let detail = crate::model::phone_of(&contact.id).map(crate::util::phone);
-    if person_row(app, ui, &contact.id, &name, detail.as_deref(), selected).clicked() {
+pub(super) fn contact_row(app: &mut App, ui: &mut egui::Ui, id: &str, selected: bool) {
+    let name = app.display_name(id);
+    let detail = crate::model::phone_of(id).map(crate::util::phone);
+    if person_row(app, ui, id, &name, detail.as_deref(), selected).clicked() {
         app.actions.push(Action::StartChat {
-            id: contact.id.clone(),
+            id: id.to_owned(),
             name,
             dismiss_dialog: true,
         });
@@ -2077,7 +2078,7 @@ pub(super) fn self_row(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The contact whose row New chat last scrolled into view as its first match.
-pub(super) fn revealed_row_id() -> egui::Id {
+pub(crate) fn revealed_row_id() -> egui::Id {
     egui::Id::unique("person-row-revealed")
 }
 
@@ -2132,6 +2133,15 @@ pub(super) fn person_row(
         vec2(ui.available_width(), theme::ROW_HEIGHT),
         Sense::click(),
     );
+    // Read as the name and number painted on it: the row draws its text
+    // itself, which a screen reader would not otherwise hear.
+    response.widget_info(|| {
+        let label = match detail {
+            Some(detail) => format!("{name}, {detail}"),
+            None => name.to_owned(),
+        };
+        egui::WidgetInfo::labeled(egui::Role::Button, true, label)
+    });
     theme::reveal_focus(&response);
     // The highlighted row is scrolled into view once each time it changes, so
     // Enter never opens a chat the list has scrolled past. Scrolling again
@@ -4181,5 +4191,34 @@ mod tests {
         let center = compact_badge_center(avatar);
         assert!(center.x + width / 2.0 <= rail.right(), "{width} too wide");
         assert!(center.y - 10.0 >= rail.top(), "the badge fits its cell");
+    }
+
+    /// Frame cost of the chat list search over a busy account with more
+    /// unsaved numbers than `util::phone` caches.
+    #[test]
+    #[ignore = "benchmark"]
+    fn search_results_frame_cost_with_unsaved_numbers() {
+        let (_directory, mut app, _ids, ctx) = rail_app(1500);
+        for index in 0..5000 {
+            app.chats.push(Chat::new(
+                format!("55119{index:08}@s.whatsapp.net"),
+                String::new(),
+            ));
+        }
+        app.search = "a".into();
+        let mut times = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 800.0))),
+                    ..Default::default()
+                },
+                |ui| list(&mut app, ui),
+            );
+            output.textures_delta.clear();
+            times.push(start.elapsed());
+        }
+        eprintln!("search list frames: {times:?}");
     }
 }

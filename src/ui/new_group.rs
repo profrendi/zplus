@@ -180,17 +180,11 @@ fn member_picker(app: &mut App, ui: &mut egui::Ui, members: &[String], adding: b
     theme::reveal_focus_in(ui, &search);
     ui.add_space(4.0);
     let needle = crate::util::search_key(app.new_chat_search.trim());
-    let choices = super::dialogs::contact_choices(app, &needle);
-    // Adding offers only people outside the group. ZFPlus: picked from the
-    // kept list, not copied from it every frame.
-    let contacts: Vec<&crate::model::Contact> = choices
-        .iter()
-        .filter(|contact| {
-            app.new_group
-                .as_ref()
-                .is_none_or(|draft| draft.offers(&contact.id))
-        })
-        .collect();
+    let mut contacts = super::dialogs::contact_choices(app, &needle);
+    if let Some(draft) = app.new_group.as_ref() {
+        // Adding offers only people outside the group.
+        contacts.retain(|id| draft.offers(id));
+    }
     let max_height = (height - (ui.cursor().top() - top)).clamp(ROW_HEIGHT, 420.0);
     egui::ScrollArea::vertical()
         .id_salt("new-group-contacts")
@@ -200,7 +194,7 @@ fn member_picker(app: &mut App, ui: &mut egui::Ui, members: &[String], adding: b
         .show_rows(ui, ROW_HEIGHT, contacts.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for contact in &contacts[range] {
-                member_row(app, ui, &contact.id, members.contains(&contact.id));
+                member_row(app, ui, contact, members.contains(contact));
             }
         });
     if contacts.is_empty() {

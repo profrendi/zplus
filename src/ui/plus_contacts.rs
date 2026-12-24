@@ -1,5 +1,5 @@
-//! ZFPlus: the people New chat, New call and New group offer, and the
-//! chats Forward offers, prepared once rather than on every frame.
+//! ZFPlus: the people New chat offers, prepared once rather than on every
+//! frame, and New call's rows drawn only where they show.
 //!
 //! An account can know twelve thousand numbers. Working out each one's name,
 //! number and search key on every frame, and finding its chat by walking the
@@ -65,21 +65,11 @@ struct Everyone {
 /// The rows of `everyone` a picker shows for one search and filter.
 type ViewKey = (usize, String, u8, usize);
 
-struct Forwardable {
-    account: crate::model::AccountId,
-    needle: String,
-    chats: usize,
-    used: Instant,
-    list: Rc<Vec<(String, Option<String>)>>,
-}
-
 thread_local! {
     static EVERYONE: RefCell<Option<Everyone>> = const { RefCell::new(None) };
     static SERIAL: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static VIEWS: RefCell<Vec<(ViewKey, Rc<Vec<u32>>)>> = const { RefCell::new(Vec::new()) };
-    static CHOICES: RefCell<Vec<(ViewKey, Rc<Vec<Contact>>)>> = const { RefCell::new(Vec::new()) };
-    static FORWARD: RefCell<Option<Forwardable>> = const { RefCell::new(None) };
     static KEEP_IN_TESTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -278,46 +268,6 @@ pub(crate) fn ask_unknown(app: &mut App) {
     }
 }
 
-/// New call's and New group's list, as contacts.
-pub(crate) fn choices(app: &App, needle: &str, filter: u8) -> Rc<Vec<Contact>> {
-    let listed = listed(app, needle, filter);
-    let (_, serial) = everyone(app);
-    let key: ViewKey = (serial, needle.to_owned(), filter, app.registered.len());
-    if let Some(kept) = CHOICES.with(|choices| {
-        choices
-            .borrow()
-            .iter()
-            .find(|(kept, _)| *kept == key)
-            .map(|(_, list)| Rc::clone(list))
-    }) {
-        return kept;
-    }
-    let list: Rc<Vec<Contact>> = Rc::new(
-        (0..listed.len())
-            .filter_map(|index| listed.get(index))
-            .map(|person| {
-                app.contacts
-                    .get(&person.id)
-                    .cloned()
-                    .unwrap_or_else(|| Contact {
-                        id: person.id.clone(),
-                        full_name: Some(person.name()),
-                        ..Default::default()
-                    })
-            })
-            .collect(),
-    );
-    CHOICES.with(|choices| {
-        let mut choices = choices.borrow_mut();
-        choices.retain(|(kept, _)| kept.0 == serial);
-        if choices.len() >= 4 {
-            choices.remove(0);
-        }
-        choices.push((key, Rc::clone(&list)));
-    });
-    list
-}
-
 /// A person's row in New chat: their picture, name and number (written
 /// out for the rows in view only). A click opens their chat.
 pub(crate) fn row(app: &mut App, ui: &mut egui::Ui, person: &Person, selected: bool) {
@@ -332,74 +282,47 @@ pub(crate) fn row(app: &mut App, ui: &mut egui::Ui, person: &Person, selected: b
     }
 }
 
-/// Forward's chats for `needle`, newest first, as (id, title) pairs, the
-/// title `None` for a number with no name (`shown_title` writes it out for
-/// the rows in view): those `offered` accepts given the chat and its title
-/// (a nameless number's as `+digits`). Worked out once for each search,
-/// not on every frame.
-pub(crate) fn forward_chats(
-    app: &App,
-    needle: &str,
-    offered: impl Fn(&Chat, &str) -> bool,
-) -> Rc<Vec<(String, Option<String>)>> {
-    FORWARD.with(|forward| {
-        let mut forward = forward.borrow_mut();
-        if let Some(kept) = forward.as_mut().filter(|kept| {
-            kept.account == app.id
-                && kept.needle == needle
-                && kept.chats == app.chats.len()
-                && kept.used.elapsed() < idle()
-        }) {
-            kept.used = Instant::now();
-            return Rc::clone(&kept.list);
-        }
-        let mut chats: Vec<(&Chat, Option<String>)> = app
-            .chats
-            .iter()
-            .map(|chat| {
-                let person = chat.kind == ChatKind::Direct
-                    && app.me.as_deref() != Some(chat.id.as_str())
-                    && crate::model::phone_of(&chat.id).is_some();
-                let title = if person {
-                    name_of(app.contacts.get(&chat.id), Some(chat))
-                } else {
-                    Some(app.chat_title(chat))
-                };
-                (chat, title)
-            })
-            .filter(|(chat, title)| match title {
-                Some(title) => offered(chat, title),
-                None => offered(
-                    chat,
-                    &format!("+{}", crate::model::phone_of(&chat.id).unwrap_or_default()),
-                ),
-            })
-            .collect();
-        chats.sort_by_key(|(chat, _)| std::cmp::Reverse(chat.last_activity));
-        let list = Rc::new(
-            chats
-                .into_iter()
-                .map(|(chat, title)| (chat.id.clone(), title))
-                .collect::<Vec<_>>(),
-        );
-        *forward = Some(Forwardable {
-            account: app.id.clone(),
-            needle: needle.to_owned(),
-            chats: app.chats.len(),
-            used: Instant::now(),
-            list: Rc::clone(&list),
-        });
-        list
-    })
+/// Lets go of the scroll New chat gave its first match once that person is
+/// no longer drawn (only `drawn` of `listed` were) nor the first match of a
+/// search, as a drawn row does, so the same search brings it back into view.
+pub(crate) fn release_unseen(
+    ui: &egui::Ui,
+    listed: &Listed,
+    drawn: std::ops::Range<usize>,
+    searching: bool,
+) {
+    let revealed = super::chats::revealed_row_id();
+    let Some(id) = ui.ctx().data(|data| data.get_temp::<String>(revealed)) else {
+        return;
+    };
+    let first = listed.first().filter(|_| searching);
+    if first.is_some_and(|person| person.id == id)
+        || drawn
+            .filter_map(|index| listed.get(index))
+            .any(|person| person.id == id)
+    {
+        return;
+    }
+    ui.ctx().data_mut(|data| data.remove::<String>(revealed));
 }
 
-/// A Forward row's title: the chat's, or its number written out.
-pub(crate) fn shown_title(id: &str, title: &Option<String>) -> String {
-    title.clone().unwrap_or_else(|| {
-        crate::model::phone_of(id)
-            .map(crate::util::phone)
-            .unwrap_or_default()
-    })
+/// Whether WhatsApp said the number `id` has no WhatsApp account.
+pub(crate) fn without_whatsapp(app: &App, id: &str) -> bool {
+    crate::model::phone_of(id).is_some_and(|digits| app.registered.get(digits) == Some(&false))
+}
+
+/// Draws `draw` for a person row where it shows and only reserves its
+/// height elsewhere: a list of thousands then costs a frame next to nothing.
+pub(crate) fn lazy_row(ui: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui)) {
+    let rect = egui::Rect::from_min_size(
+        ui.cursor().min,
+        egui::vec2(ui.available_width(), crate::theme::ROW_HEIGHT),
+    );
+    if ui.is_rect_visible(rect) {
+        draw(ui);
+    } else {
+        ui.allocate_space(rect.size());
+    }
 }
 
 #[cfg(test)]
@@ -583,27 +506,5 @@ mod tests {
                 .filter_map(|index| profile.get(index))
                 .any(|person| person.name() == "~Profile 3")
         );
-    }
-
-    #[test]
-    fn forward_lists_chats_newest_first_and_follows_the_search() {
-        let (_root, app) = busy_app();
-        let every = super::forward_chats(&app, "", |_, _| true);
-        assert_eq!(every.len(), app.chats.len());
-        let newest = app
-            .chats
-            .iter()
-            .max_by_key(|chat| chat.last_activity)
-            .map(|chat| chat.id.clone());
-        assert_eq!(every.first().map(|(id, _)| id.clone()), newest);
-        let groups = super::forward_chats(&app, "group 29", |_, title| {
-            title.to_lowercase().contains("group 29")
-        });
-        assert!(
-            groups
-                .iter()
-                .all(|(id, title)| super::shown_title(id, title).starts_with("Group 29"))
-        );
-        assert_eq!(groups.len(), 11, "Group 29 and Group 290 to 299");
     }
 }
