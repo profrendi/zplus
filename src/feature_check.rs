@@ -54,6 +54,7 @@ pub const INVENTORY: &[(Place, &str)] = &[
         Place::Settings,
         "Prevent chats list jumping on message submission",
     ),
+    (Place::Settings, "Keep search results after replying"),
     (Place::Settings, "Set custom chat background image"),
     (Place::Settings, "Full chat history when linking"),
     // Enhancements · Extra buttons

@@ -135,7 +135,10 @@ fn search_keyboard(app: &mut App, ui: &egui::Ui) {
             .clone()
             .unwrap_or_else(|| chats[0].clone());
         ui.memory_mut(|memory| memory.surrender_focus(field));
-        app.actions.push(Action::Search(String::new()));
+        // ZFPlus: "Keep search results after replying" leaves the search.
+        if !crate::plus::get().keep_search() {
+            app.actions.push(Action::Search(String::new()));
+        }
         app.actions.push(Action::OpenChat(chat));
     }
 }

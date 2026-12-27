@@ -1347,6 +1347,11 @@ fn plus_sections() -> Vec<Section> {
             |p| &mut p.prevent_list_jump,
         ),
         Tick(
+            "Keep search results after replying",
+            "Enter in the chat list's search opens the chat and leaves the search and its results in place, so you can reply and go on to the next result. Escape still clears it.",
+            |p| &mut p.keep_search,
+        ),
+        Tick(
             "Full chat history when linking",
             "When this computer is linked, ask the phone for every chat's history from the last year, as WhatsApp for Windows does, not only recent messages. It takes effect at the next link, and the first sync takes longer. Older than that, use Load all messages from phone in a chat's menu.",
             |p| &mut p.full_history,

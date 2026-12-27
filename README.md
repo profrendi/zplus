@@ -71,6 +71,7 @@ WA Web Plus — not just a grey box on top.
 | Notify when contacts come online | A notification when someone from your recent chats comes online. |
 | Notify about typing and recording | A notification when someone starts typing or recording in a chat you don't have open. |
 | Chat list doesn't jump | A chat you just sent to keeps its place until someone replies. |
+| Keep search results after replying | Enter in the chat list's search opens the chat and leaves the search and its results in place, so you can reply and go on to the next one. Escape still clears it. |
 | Install updates automatically | Downloads a new release, installs it and restarts by itself (it waits while you're in a call, recording or typing). |
 | About and updates | The ⓘ button above Settings shows what ZFPlus is, links to this repository and the original, and checks, downloads and installs updates on the spot. Settings → System has the same "Check for updates now". |
 | Tidier left rail | Archived sits under Chats, Starred under Calls, and Chats shows how many chats are unread, the same number as the taskbar. |
@@ -281,6 +282,7 @@ sama seperti `filter: blur()` di WA Web Plus, bukan sekadar ditutup kotak abu-ab
 | Notifikasi kontak online | Muncul notifikasi saat kontak dari chat terbaru mulai online. |
 | Notifikasi mengetik/merekam | Muncul notifikasi saat seseorang mulai mengetik atau merekam di chat yang tidak sedang kamu buka. |
 | Daftar chat tidak melompat | Chat yang baru kamu kirimi pesan tetap di posisinya sampai ada balasan. |
+| Hasil pencarian tetap setelah membalas | Enter di kolom pencarian daftar chat membuka chat tanpa menghapus pencarian dan hasilnya, jadi kamu bisa membalas lalu lanjut ke hasil berikutnya. Escape tetap menghapusnya. |
 | Install update otomatis | Rilis baru diunduh, dipasang, lalu aplikasinya restart sendiri (menunggu dulu kalau kamu sedang telepon, merekam, atau mengetik). |
 | About dan update | Tombol ⓘ di atas Settings menampilkan keterangan ZFPlus, link ke repo ini dan repo aslinya, serta bisa cek, unduh, dan pasang update saat itu juga. Settings → System juga punya "Check for updates now". |
 | Sisi kiri lebih rapi | Archived ada di bawah Chats, Starred di bawah Calls, dan Chats menampilkan jumlah chat belum dibaca, sama dengan angka di taskbar. |

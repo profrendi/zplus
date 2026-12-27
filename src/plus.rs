@@ -57,6 +57,9 @@ pub struct PlusSettings {
     pub notify_online: bool,
     pub notify_typing: bool,
     pub prevent_list_jump: bool,
+    /// Enter in the chat list's search opens the chat and keeps the search
+    /// and its results, as WA Web Plus keeps them after replying.
+    pub keep_search: bool,
     /// Ask the phone for the whole chat history when this computer is
     /// linked, as WhatsApp for Windows does, instead of only recent chats.
     /// Read once, at linking.
@@ -134,6 +137,7 @@ impl Default for PlusSettings {
             notify_online: false,
             notify_typing: false,
             prevent_list_jump: false,
+            keep_search: false,
             full_history: true,
             usage_meter: true,
             memory_alert_mb: 600,
@@ -227,6 +231,9 @@ impl PlusSettings {
     }
     pub fn prevent_list_jump(&self) -> bool {
         self.customizations && self.prevent_list_jump
+    }
+    pub fn keep_search(&self) -> bool {
+        self.customizations && self.keep_search
     }
     pub fn full_history(&self) -> bool {
         self.customizations && self.full_history
@@ -1255,6 +1262,28 @@ pub fn away_lock_due(
         Ok(true)
     } else {
         Err(limit - elapsed)
+    }
+}
+
+#[cfg(test)]
+mod keep_search_tests {
+    use super::PlusSettings;
+
+    #[test]
+    fn the_search_stays_only_when_asked() {
+        let mut settings = PlusSettings::default();
+        assert!(!settings.keep_search(), "off by default");
+        settings.keep_search = true;
+        assert!(settings.keep_search());
+        // The Customizations group's switch turns it off with the others.
+        settings.customizations = false;
+        assert!(!settings.keep_search());
+    }
+
+    #[test]
+    fn older_settings_clear_the_search() {
+        let settings: PlusSettings = serde_json::from_str("{\"customizations\":true}").unwrap();
+        assert!(!settings.keep_search);
     }
 }
 
