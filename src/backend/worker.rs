@@ -10484,6 +10484,24 @@ impl Worker {
                 let result = result.map_err(|error| sticker_failure(self.locale, &error));
                 self.emit(Event::PictureInspected { target, result });
             }
+            // ZFPlus: its photo editor's pictures.
+            Command::PlusPicture(crate::plus_picture::PictureRequest::Answered(answer)) => {
+                self.emit(Event::PlusPicture(
+                    answer.map_error(|error| sticker_failure(self.locale, error)),
+                ));
+            }
+            Command::PlusPicture(request) => {
+                let commands = self.commands.clone();
+                super::plus_picture::handle(
+                    request,
+                    self.dirs.media_cache_dir().join("edited"),
+                    move |answer| {
+                        let _ = commands.send(Command::PlusPicture(
+                            crate::plus_picture::PictureRequest::Answered(answer),
+                        ));
+                    },
+                );
+            }
             Command::ApplyPictureEdit {
                 target,
                 source,
@@ -10491,14 +10509,12 @@ impl Worker {
                 height,
                 crop,
                 turns,
-                marks,
             } => {
                 let commands = self.commands.clone();
                 let dir = self.dirs.media_cache_dir().join("edited");
                 tokio::task::spawn_blocking(move || {
-                    let result = super::picture_edit::write(
-                        &source, width, height, crop, turns, &marks, &dir,
-                    );
+                    let result =
+                        super::picture_edit::write(&source, width, height, crop, turns, &dir);
                     let _ = commands.send(Command::PictureEdited { target, result });
                 });
             }

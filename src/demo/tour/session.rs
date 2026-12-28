@@ -104,6 +104,13 @@ pub fn respond(app: &mut App) {
                     .collect();
                 append(app, row);
             }
+            // ZFPlus: its photo editor, answered on this thread.
+            Command::PlusPicture(request) => {
+                let dir = app.dirs.media_cache_dir().join("edited");
+                if let Some(answer) = crate::backend::plus_picture::answered(request, &dir) {
+                    app.plus_picture_answer(answer);
+                }
+            }
             Command::InspectPicture { target, path } => {
                 let size = std::fs::read(&path)
                     .map_err(|error| error.to_string())
@@ -127,7 +134,6 @@ pub fn respond(app: &mut App) {
                 height,
                 crop,
                 turns,
-                marks,
             } => {
                 // The same work the worker would do, on this thread instead.
                 let written = crate::backend::picture_edit::write(
@@ -136,7 +142,6 @@ pub fn respond(app: &mut App) {
                     height,
                     crop,
                     turns,
-                    &marks,
                     &app.dirs.media_cache_dir().join("edited"),
                 );
                 match written {

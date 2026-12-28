@@ -16,6 +16,7 @@ use crate::model::{
 use crate::paths::AccountDirs;
 
 pub(crate) mod picture_edit;
+pub(crate) mod plus_picture;
 
 /// ZFPlus: what the attach menu's Photos & videos offers first: every picture
 /// and video kind WhatsApp Web takes.
@@ -1008,9 +1009,9 @@ pub enum Command {
         height: u32,
         crop: crate::model::PictureCrop,
         turns: u8,
-        /// ZFPlus: what was drawn on it.
-        marks: Vec<crate::model::Mark>,
     },
+    /// ZFPlus: something its photo editor asks for.
+    PlusPicture(crate::plus_picture::PictureRequest),
     /// Internal: the edited picture, ready to replace the staged attachment.
     PictureEdited {
         target: crate::app::AttachmentId,
@@ -1659,6 +1660,8 @@ pub enum Event {
         target: crate::app::AttachmentId,
         result: Result<(u32, u32), String>,
     },
+    /// ZFPlus: what its photo editor asked for.
+    PlusPicture(crate::plus_picture::PictureAnswer),
     /// An edited picture, ready to replace the staged attachment, or why it
     /// could not be written.
     PictureEdited {

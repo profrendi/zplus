@@ -4569,10 +4569,22 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     height,
                 ));
             }
+            // ZFPlus: its own photo editor on the same sample picture.
+            "photo-editor" => {
+                let (photo, _) = sample_files(app);
+                let (width, height) = image::image_dimensions(&photo).unwrap_or((4, 3));
+                let target = app.stage(crate::app::Pending::File(photo.clone()));
+                app.plus_editor.edit = Some(crate::plus_picture::PictureEdit::new(
+                    target,
+                    crate::model::PictureSource::File(photo),
+                    width,
+                    height,
+                ));
+            }
             // ZFPlus: the picture editor with something drawn in each tool.
             "crop-marks" => {
-                use crate::model::{Mark, MarkTool};
-                if let Some(edit) = app.picture_edit.as_mut() {
+                use crate::plus_picture::{Mark, MarkTool};
+                if let Some(edit) = app.plus_editor.edit.as_mut() {
                     let mark = |tool, points: &[[f32; 2]], color| Mark {
                         tool,
                         points: points.to_vec(),
@@ -4627,8 +4639,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     edit.fill = Some([255, 204, 0, 255]);
                     edit.text_box = true;
                     edit.color = [0, 0, 0, 255];
-                    edit.font = crate::model::MarkFont::Bold;
-                    edit.writing = Some(crate::model::Writing {
+                    edit.font = crate::plus_picture::MarkFont::Bold;
+                    edit.writing = Some(crate::plus_picture::Writing {
                         text: "Ketemu di sini!".into(),
                         center: [0.5, 0.12],
                         replaces: None,
@@ -4644,18 +4656,18 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             // ZFPlus: the editor with the picture mirrored and the text
             // picked and turned, its round handle showing.
             "crop-turned" => {
-                if let Some(edit) = app.picture_edit.take() {
+                if let Some(edit) = app.plus_editor.edit.take() {
                     let mut edit = edit.mirrored(false);
                     if let Some(at) = edit
                         .marks
                         .iter()
-                        .position(|mark| mark.tool == crate::model::MarkTool::Text)
+                        .position(|mark| mark.tool == crate::plus_picture::MarkTool::Text)
                     {
-                        edit.tool = crate::model::MarkTool::Select;
+                        edit.tool = crate::plus_picture::MarkTool::Select;
                         edit.select(Some(at));
                         edit.rotate_selected(-12.0);
                     }
-                    app.picture_edit = Some(edit);
+                    app.plus_editor.edit = Some(edit);
                 }
             }
             // ZFPlus: our own profile page, as a business account.
@@ -4705,8 +4717,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.dialog = Some(crate::model::Dialog::Profile);
             }
             "crop-stamps" => {
-                if let Some(edit) = app.picture_edit.as_mut() {
-                    edit.tool = crate::model::MarkTool::Stamp;
+                if let Some(edit) = app.plus_editor.edit.as_mut() {
+                    edit.tool = crate::plus_picture::MarkTool::Stamp;
                 }
             }
             "archived" => app.show_archived = true,
@@ -10699,7 +10711,6 @@ mod tests {
                 height,
                 crop: crate::model::PictureCrop::full(width, height),
                 turns: 0,
-                marks: Vec::new(),
             },
         );
         app.actions.push(crate::model::Action::EditPicture(target));
@@ -10721,7 +10732,7 @@ mod tests {
     /// its own proportions.
     fn editor_point(ctx: &egui::Context, at: [f32; 2]) -> egui::Pos2 {
         let picture = ctx
-            .data(|data| data.get_temp::<egui::Rect>(crate::ui::image_editor::picture_rect_id()))
+            .data(|data| data.get_temp::<egui::Rect>(crate::ui::plus_editor::picture_rect_id()))
             .expect("the editor drew its picture");
         egui::pos2(
             picture.min.x + at[0] * picture.width(),
@@ -10746,13 +10757,13 @@ mod tests {
     /// step Undo takes back.
     #[test]
     fn the_editor_moves_and_deletes_what_was_drawn() {
-        use crate::model::{Mark, MarkTool};
+        use crate::plus_picture::{Mark, MarkTool};
         let mut app = app();
         let ctx = egui::Context::default();
         app.attach(&ctx);
-        apply_flags(&mut app, Some("crop"));
+        apply_flags(&mut app, Some("photo-editor"));
         {
-            let edit = app.picture_edit.as_mut().expect("the editor is open");
+            let edit = app.plus_editor.edit.as_mut().expect("the editor is open");
             edit.change(|marks| {
                 marks.push(Mark {
                     tool: MarkTool::Rectangle,
@@ -10770,7 +10781,7 @@ mod tests {
         let from = editor_point(&ctx, [0.3, 0.3]);
         let to = editor_point(&ctx, [0.6, 0.5]);
         drag_between(&mut app, &ctx, from, to);
-        let edit = app.picture_edit.as_ref().expect("still open");
+        let edit = app.plus_editor.edit.as_ref().expect("still open");
         let [left, top, right, bottom] = edit.marks[0].bounds();
         assert!(
             ((left + right) / 2.0 - 0.6).abs() < 0.03 && ((top + bottom) / 2.0 - 0.5).abs() < 0.03,
@@ -10786,7 +10797,7 @@ mod tests {
             vec![key(egui::Key::Delete, egui::Modifiers::NONE)],
         );
         render(&mut app, &ctx);
-        let edit = app.picture_edit.as_ref().expect("still open");
+        let edit = app.plus_editor.edit.as_ref().expect("still open");
         assert!(edit.marks.is_empty(), "Delete takes the picked mark away");
 
         frame_with(
@@ -10795,7 +10806,7 @@ mod tests {
             vec![key(egui::Key::Z, egui::Modifiers::COMMAND)],
         );
         render(&mut app, &ctx);
-        let edit = app.picture_edit.as_ref().expect("still open");
+        let edit = app.plus_editor.edit.as_ref().expect("still open");
         assert_eq!(
             edit.marks.len(),
             1,
@@ -10809,13 +10820,13 @@ mod tests {
     /// move, and a double-click opens it again to change.
     #[test]
     fn the_editor_writes_text_on_the_picture_and_changes_it() {
-        use crate::model::MarkTool;
+        use crate::plus_picture::MarkTool;
         let mut app = app();
         let ctx = egui::Context::default();
         app.attach(&ctx);
-        apply_flags(&mut app, Some("crop"));
+        apply_flags(&mut app, Some("photo-editor"));
         {
-            let edit = app.picture_edit.as_mut().expect("the editor is open");
+            let edit = app.plus_editor.edit.as_mut().expect("the editor is open");
             edit.tool = MarkTool::Text;
             edit.fill = Some([255, 255, 255, 255]);
             edit.text_box = true;
@@ -10825,7 +10836,7 @@ mod tests {
         let spot = editor_point(&ctx, [0.5, 0.5]);
         press_at(&mut app, &ctx, spot);
         assert!(
-            app.picture_edit.as_ref().unwrap().writing.is_some(),
+            app.plus_editor.edit.as_ref().unwrap().writing.is_some(),
             "a field opens where the click was"
         );
         render(&mut app, &ctx);
@@ -10837,7 +10848,8 @@ mod tests {
         );
         render(&mut app, &ctx);
         let edit = app
-            .picture_edit
+            .plus_editor
+            .edit
             .as_ref()
             .expect("Enter did not close the editor");
         assert!(edit.writing.is_none());
@@ -10860,7 +10872,7 @@ mod tests {
             render(&mut app, &ctx);
         }
         double_click_at(&mut app, &ctx, spot);
-        let edit = app.picture_edit.as_ref().unwrap();
+        let edit = app.plus_editor.edit.as_ref().unwrap();
         assert_eq!(
             edit.writing.as_ref().map(|writing| writing.text.as_str()),
             Some("Halo"),
@@ -10874,34 +10886,42 @@ mod tests {
     /// the picture.
     #[test]
     fn a_placed_emoji_is_kept_with_the_picture() {
-        use crate::model::MarkTool;
+        use crate::plus_picture::MarkTool;
         let mut app = app();
         app.backend.record_demo_commands();
         let ctx = egui::Context::default();
         app.attach(&ctx);
-        apply_flags(&mut app, Some("crop"));
-        app.picture_edit.as_mut().expect("the editor is open").tool = MarkTool::Stamp;
+        apply_flags(&mut app, Some("photo-editor"));
+        app.plus_editor
+            .edit
+            .as_mut()
+            .expect("the editor is open")
+            .tool = MarkTool::Stamp;
         render(&mut app, &ctx);
         let texts = plus_painted_texts(&mut app, &ctx);
         for tab in ["Emoji", "Stickers", "GIFs"] {
             assert!(texts.iter().any(|text| text == tab), "{tab}: {texts:?}");
         }
-        app.picture_edit
+        app.plus_editor
+            .edit
             .as_mut()
             .unwrap()
             .place_stamp(crate::plus_stamp::emoji("🔥").expect("an emoji"));
         render(&mut app, &ctx);
-        let edit = app.picture_edit.as_ref().unwrap();
+        let edit = app.plus_editor.edit.as_ref().unwrap();
         assert_eq!(edit.marks[0].tool, MarkTool::Stamp);
         assert_eq!(edit.selected, Some(0));
-        app.actions.push(crate::model::Action::ApplyPictureEdit);
+        app.actions.push(crate::model::Action::PlusEditor(
+            crate::plus_picture::EditorAction::Apply,
+        ));
         render(&mut app, &ctx);
         let commands = app.backend.take_demo_commands();
         assert!(
             commands.iter().any(|command| matches!(
                 command,
-                crate::backend::Command::ApplyPictureEdit { marks, .. }
-                    if marks.len() == 1 && marks[0].stamp.is_some()
+                crate::backend::Command::PlusPicture(
+                    crate::plus_picture::PictureRequest::Apply { origin, .. },
+                ) if origin.marks.len() == 1 && origin.marks[0].stamp.is_some()
             )),
             "the emoji goes with the picture"
         );
@@ -15962,11 +15982,13 @@ mod tests {
         click_review_button(&mut app, &ctx, &format!("Attachment 2: {name}"));
         click_review_button(&mut app, &ctx, "Edit picture");
         assert_eq!(
-            app.picture_inspecting,
+            app.plus_editor.inspecting,
             Some(photo),
             "editing follows the selected file"
         );
-        app.actions.push(crate::model::Action::CancelPictureEdit);
+        app.actions.push(crate::model::Action::PlusEditor(
+            crate::plus_picture::EditorAction::Cancel,
+        ));
         render(&mut app, &ctx);
         click_review_button(&mut app, &ctx, &format!("Attachment 3: {name}"));
         let labels = accessible_labels(&mut app, &ctx);
@@ -24082,7 +24104,8 @@ mod tests {
             render(&mut app, &ctx);
             assert!(app.camera.is_none(), "{pressed:?} closes the camera");
             assert_eq!(app.pending.len(), usize::from(staged));
-            assert_eq!(app.picture_edit.is_some(), staged);
+            // ZFPlus: into its own photo editor.
+            assert_eq!(app.plus_editor.edit.is_some(), staged);
         }
     }
 

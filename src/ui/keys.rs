@@ -56,6 +56,11 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         camera_keys(app, ctx);
         return;
     }
+    // ZFPlus: its photo editor covers everything the same way.
+    if app.plus_editor.edit.is_some() {
+        plus_editor_keys(app, ctx);
+        return;
+    }
     if app.picture_edit.is_some() {
         editor_keys(app, ctx);
         return;
@@ -982,19 +987,6 @@ fn drop_shortcut_text(ctx: &egui::Context) {
 /// the crop, also in the cropper's first frame, before egui knows it covers
 /// that control.
 fn editor_keys(app: &mut App, ctx: &egui::Context) {
-    // ZFPlus: text being typed keeps Enter and Escape for itself, and with a
-    // mark picked Escape lets go of it before it closes the editor.
-    if let Some(edit) = app.picture_edit.as_mut() {
-        if edit.writing.is_some() {
-            return;
-        }
-        if edit.selected.is_some()
-            && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
-        {
-            edit.selected = None;
-            return;
-        }
-    }
     let on_button = on_overlay_button(ctx, super::image_editor::area_id());
     let mut actions = Vec::new();
     ctx.input_mut(|input| {
@@ -1006,6 +998,33 @@ fn editor_keys(app: &mut App, ctx: &egui::Context) {
         }
     });
     app.actions.extend(actions);
+}
+
+/// ZFPlus: the same for its photo editor. Text being typed keeps Enter and
+/// Escape for itself, and with a mark picked Escape lets go of it before it
+/// closes the editor.
+fn plus_editor_keys(app: &mut App, ctx: &egui::Context) {
+    use crate::plus_picture::EditorAction;
+    if let Some(edit) = app.plus_editor.edit.as_mut() {
+        if edit.writing.is_some() {
+            return;
+        }
+        if edit.selected.is_some()
+            && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            edit.selected = None;
+            return;
+        }
+    }
+    let on_button = on_overlay_button(ctx, super::plus_editor::area_id());
+    ctx.input_mut(|input| {
+        if input.consume_key(Modifiers::NONE, Key::Escape) {
+            app.actions.push(Action::PlusEditor(EditorAction::Cancel));
+        }
+        if !on_button && input.consume_key(Modifiers::NONE, Key::Enter) {
+            app.actions.push(Action::PlusEditor(EditorAction::Apply));
+        }
+    });
 }
 
 /// Whether the focus is on a button of the full-window overlay `area`, which

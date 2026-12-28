@@ -27,6 +27,8 @@ enum Overlay {
     Dialog(Dialog),
     Viewer,
     Editor,
+    /// ZFPlus: its photo editor.
+    PlusEditor,
     Sticker,
     Reactions,
     Picker,
@@ -39,6 +41,7 @@ impl Overlay {
             Self::Dialog(_) => super::dialogs::modal_id(),
             Self::Viewer => super::image_preview::modal_id(),
             Self::Editor => super::image_editor::area_id(),
+            Self::PlusEditor => super::plus_editor::area_id(),
             Self::Sticker => super::image_preview::sticker_modal_id(),
             Self::Reactions => super::picker::reaction_area_id(),
             Self::Picker => super::picker::area_id(),
@@ -58,6 +61,9 @@ impl Overlay {
         match self {
             Self::Editor => {
                 ctx.data(|data| data.get_temp::<Id>(super::image_editor::keep_note_id()))
+            }
+            Self::PlusEditor => {
+                ctx.data(|data| data.get_temp::<Id>(super::plus_editor::keep_note_id()))
             }
             _ => None,
         }
@@ -98,7 +104,9 @@ fn handed_back_id() -> Id {
 
 fn current(app: &App) -> Option<Overlay> {
     // The cropper covers everything, and takes the keys first.
-    if app.picture_edit.is_some() {
+    if app.plus_editor.edit.is_some() {
+        Some(Overlay::PlusEditor)
+    } else if app.picture_edit.is_some() {
         Some(Overlay::Editor)
     } else if app.image_preview.is_some() {
         Some(Overlay::Viewer)
@@ -174,6 +182,11 @@ pub fn settle(app: &mut App, ctx: &egui::Context) {
     let follows = |overlay: &Overlay, app: &mut App| match overlay {
         Overlay::Editor => app
             .picture_edit_followed
+            .take()
+            .unwrap_or_else(|| followed(ctx)),
+        Overlay::PlusEditor => app
+            .plus_editor
+            .followed
             .take()
             .unwrap_or_else(|| followed(ctx)),
         _ => followed(ctx),

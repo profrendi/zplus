@@ -11,6 +11,9 @@ use crate::app::App;
 use crate::model::Action;
 use crate::ui::focus::{Stop, control};
 
+// ZFPlus: its own photo editor.
+mod plus;
+
 /// One frame as a screen reader sees it.
 #[derive(Clone, Debug)]
 struct Frame {
@@ -1042,9 +1045,7 @@ fn the_cropper_takes_focus_and_enter_presses_the_focused_button() {
         "{}",
         trace.dump(from)
     );
-    // ZFPlus: the editor also has Undo, Redo, six colours, three widths and
-    // seven tools, so the walk is longer.
-    for _ in 0..24 {
+    for _ in 0..7 {
         trace.press("Tab", egui::Key::Tab, egui::Modifiers::NONE);
         assert_eq!(
             trace.last().layer,
@@ -1061,7 +1062,7 @@ fn the_cropper_takes_focus_and_enter_presses_the_focused_button() {
     }
     // Enter on Cancel cancels: nothing is kept, and the reader is back on
     // the attachment review.
-    for _ in 0..32 {
+    for _ in 0..8 {
         if trace.last().name.contains("Cancel") {
             break;
         }
@@ -1084,7 +1085,7 @@ fn the_cropper_takes_focus_and_enter_presses_the_focused_button() {
     );
     // Enter on Turn left turns the picture and stays.
     open_cropper(&mut trace, target, &photo);
-    for _ in 0..32 {
+    for _ in 0..8 {
         if trace.last().name.contains("Turn left") {
             break;
         }

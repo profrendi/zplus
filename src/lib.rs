@@ -55,6 +55,8 @@ pub mod plus_camera;
 pub mod plus_data;
 pub mod plus_location;
 pub mod plus_memory;
+pub mod plus_model;
+pub mod plus_picture;
 pub mod plus_saver;
 pub mod plus_shared;
 pub mod plus_stamp;

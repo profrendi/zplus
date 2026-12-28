@@ -18,7 +18,7 @@ use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::model::{MarkFont, MarkText, StampImage, TextFill, TextLook};
+use crate::plus_picture::{MarkFont, MarkText, StampImage, TextFill, TextLook};
 
 /// The size letters are drawn at, in pixels. The picture is scaled to the
 /// size it is given on the photo, so this only sets how sharp it stays.
@@ -529,10 +529,10 @@ pub fn render_text(text: &MarkText) -> StampImage {
             .count();
         let mut stretch = 0.0;
         let mut x = match text.style.align {
-            crate::model::TextAlign::Left => left,
-            crate::model::TextAlign::Right => left + widest - line_width,
-            crate::model::TextAlign::Center => (width as f32 - line_width) / 2.0,
-            crate::model::TextAlign::Justify => {
+            crate::plus_picture::TextAlign::Left => left,
+            crate::plus_picture::TextAlign::Right => left + widest - line_width,
+            crate::plus_picture::TextAlign::Center => (width as f32 - line_width) / 2.0,
+            crate::plus_picture::TextAlign::Justify => {
                 if row + 1 < lines.len() && spaces > 0 {
                     stretch = (widest - line_width) / spaces as f32;
                 }
@@ -895,7 +895,7 @@ pub fn shown_picture(
         3 => image::imageops::rotate270(&picture),
         _ => picture,
     };
-    if turns & crate::model::PICTURE_MIRRORED != 0 {
+    if turns & crate::plus_picture::PICTURE_MIRRORED != 0 {
         image::imageops::flip_horizontal_in_place(&mut picture);
     }
     Some(stamp_of(picture))
@@ -1103,7 +1103,7 @@ fn straight(pixmap: &Pixmap) -> StampImage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::WordArt;
+    use crate::plus_picture::WordArt;
 
     fn text(words: &str, fill: Option<[u8; 4]>, boxed: bool) -> MarkText {
         MarkText {
@@ -1113,7 +1113,7 @@ mod tests {
             fill,
             boxed,
             art: WordArt::Plain,
-            style: crate::model::TextStyle::default(),
+            style: crate::plus_picture::TextStyle::default(),
         }
     }
 

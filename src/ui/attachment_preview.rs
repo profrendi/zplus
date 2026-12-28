@@ -367,7 +367,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     if edit {
-        app.actions.push(Action::EditPicture(target));
+        // ZFPlus: its own photo editor.
+        app.actions
+            .push(Action::PlusEditor(crate::plus_picture::EditorAction::Open(
+                target,
+            )));
     }
     if close {
         app.actions.push(Action::ClearPending);

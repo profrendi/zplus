@@ -800,6 +800,8 @@ pub struct App {
     pub camera_texture: Option<CallTexture>,
     /// The staged picture being cropped, while the cropper is open.
     pub picture_edit: Option<crate::model::PictureEdit>,
+    /// ZFPlus: its own photo editor, which the window opens instead.
+    pub plus_editor: plus_editor::Editor,
     /// The staged picture whose size was asked for, and whose cropper that
     /// answer may still open. A size that arrives for anything else has been
     /// overtaken by a cancellation or by another picture, and opening the
@@ -1319,6 +1321,8 @@ impl App {
                 live.extend(draft.pending.iter().map(|staged| staged.id));
             }
         }
+        // ZFPlus: and its own editor's.
+        self.plus_editor.keep(&live);
         self.picture_origins.retain(|id, _| live.contains(id));
         self.picture_applying.retain(|id, _| live.contains(id));
     }
@@ -1939,6 +1943,7 @@ impl App {
             camera_chat: None,
             camera_texture: None,
             picture_edit: None,
+            plus_editor: Default::default(),
             picture_inspecting: None,
             picture_edit_followed: None,
             picture_applying: Default::default(),
@@ -3249,7 +3254,10 @@ impl App {
             Some(path) => {
                 let id = self.stage(Pending::File(path));
                 if picture {
-                    self.apply(Action::EditPicture(id), ctx);
+                    self.apply(
+                        Action::PlusEditor(crate::plus_picture::EditorAction::Open(id)),
+                        ctx,
+                    );
                 }
             }
             None if found.content.media().is_some() => {
@@ -3657,6 +3665,7 @@ impl App {
         self.call_member_textures.clear();
         self.camera_texture = None;
         self.picture_texture = None;
+        self.plus_editor.texture = None;
         for staged in self.pending.iter_mut().chain(
             self.accounts
                 .iter_mut()
@@ -6371,6 +6380,8 @@ impl App {
                 }
             }
 
+            // ZFPlus: its photo editor's answers.
+            Event::PlusPicture(answer) => self.plus_picture_answer(answer),
             Event::PictureInspected { target, result } => {
                 // Only the picture still being waited for may open the cropper.
                 // Anything else was cancelled or overtaken while its size was
@@ -8543,6 +8554,17 @@ impl App {
         if self.pending.is_empty() {
             return;
         }
+        // ZFPlus: an edit still being written, or that could not be, never
+        // goes out as the picture without it.
+        if let Some(refusal) = self.plus_picture_unfinished() {
+            let restore_mentions = self.composer.trim().is_empty() && self.editing.is_none();
+            self.restore_text(&chat, caption);
+            if restore_mentions {
+                self.composer_mentions = selected;
+            }
+            self.toast_error(crate::i18n::gettext(self.locale, refusal).into_owned());
+            return;
+        }
         if self.pending_view_once && !self.pending_supports_view_once() {
             let restore_mentions = self.composer.trim().is_empty() && self.editing.is_none();
             self.restore_text(&chat, caption);
@@ -10611,7 +10633,10 @@ impl App {
                         texture: None,
                     });
                     self.focus_composer = true;
-                    self.apply(Action::EditPicture(id), ctx);
+                    self.apply(
+                        Action::PlusEditor(crate::plus_picture::EditorAction::Open(id)),
+                        ctx,
+                    );
                 }
             }
             Action::SetComposerTools(open) => {
@@ -10646,6 +10671,8 @@ impl App {
             Action::SetPendingViewOnce(view_once) => {
                 self.set_pending_view_once(view_once);
             }
+            // ZFPlus: ZFPlus's own photo editor.
+            Action::PlusEditor(action) => self.plus_editor_action(action, ctx),
             Action::EditPicture(target) => {
                 // Whatever was being waited for is not what is wanted now.
                 self.picture_inspecting = None;
@@ -10683,16 +10710,14 @@ impl App {
                     // with the crop it had, so cropping it again does not
                     // stack another lossy pass on the one before it.
                     if let Some(origin) = self.picture_origins.get(&target).cloned() {
-                        let mut edit = crate::model::PictureEdit::new(
+                        self.picture_edit = Some(crate::model::PictureEdit {
                             target,
-                            origin.source,
-                            origin.width,
-                            origin.height,
-                        );
-                        edit.crop = origin.crop;
-                        edit.turns = origin.turns;
-                        edit.marks = origin.marks;
-                        self.picture_edit = Some(edit);
+                            source: origin.source,
+                            width: origin.width,
+                            height: origin.height,
+                            crop: origin.crop,
+                            turns: origin.turns,
+                        });
                     } else if Pending::is_picture_file(&path) {
                         // Its size has to be read before the cropper can open
                         // on it, and only this answer may open it.
@@ -10702,9 +10727,7 @@ impl App {
                 }
             }
             Action::ApplyPictureEdit => {
-                if let Some(mut edit) = self.picture_edit.take() {
-                    // ZFPlus: text still being typed goes on the picture too.
-                    edit.commit_writing();
+                if let Some(edit) = self.picture_edit.take() {
                     // Held against the attachment until the file lands, so a
                     // second edit started meanwhile cannot take its origin.
                     self.picture_applying.insert(
@@ -10715,7 +10738,6 @@ impl App {
                             height: edit.height,
                             crop: edit.crop,
                             turns: edit.turns,
-                            marks: edit.marks.clone(),
                         },
                     );
                     self.backend.send(Command::ApplyPictureEdit {
@@ -10725,17 +10747,7 @@ impl App {
                         height: edit.height,
                         crop: edit.crop,
                         turns: edit.turns,
-                        marks: edit.marks,
                     });
-                }
-            }
-            Action::LoadEditorStamps => {
-                if self.stickers.is_empty() && self.stickers_saved.is_empty() {
-                    self.stickers_pending = true;
-                }
-                self.backend.send(Command::RecentStickers);
-                if self.gif_results.is_empty() && !self.gif_pending {
-                    self.actions.push(Action::SearchGifs(String::new()));
                 }
             }
             Action::CancelPictureEdit => {
@@ -11162,17 +11174,12 @@ impl App {
                 height,
                 rgba,
             } => {
-                // ZFPlus: in the photo editor a pasted picture goes into the
-                // photo, into a picked grid box or free to move.
-                if let Some(edit) = self.picture_edit.as_mut() {
-                    edit.commit_writing();
-                    edit.insert_picture(crate::model::StampImage {
-                        width: width as u32,
-                        height: height as u32,
-                        rgba,
-                    });
-                    return;
-                }
+                // ZFPlus: in its photo editor, a pasted picture goes into the
+                // photo.
+                let rgba = match self.plus_paste_in_editor(width, height, rgba) {
+                    Ok(()) => return,
+                    Err(rgba) => rgba,
+                };
                 // Stage the files so the user can add a caption.
                 if self.open_chat.is_some() {
                     self.stage(Pending::Picture {
@@ -13181,7 +13188,7 @@ impl App {
             crate::ui::plus_pages::release_pictures(ctx);
             crate::ui::plus_status::release_backdrop(ctx);
         }
-        crate::plus_memory::set_open(self.picture_edit.is_some(), status_open);
+        crate::plus_memory::set_open(self.plus_editor.edit.is_some(), status_open);
         crate::plus_memory::tick(ctx, messages, chats);
         let private = crate::plus_memory::latest()
             .and_then(|memory| memory.process)
@@ -14789,9 +14796,9 @@ impl App {
         let editing_text = ctx.text_edit_focused();
         // ZFPlus: Ctrl+V in the photo editor: an object copied there, or a
         // picture (a screenshot) or picture file from the clipboard.
-        if requested && !editing_text && self.picture_edit.is_some() {
-            if let Some(mark) = crate::ui::image_editor::copied_mark() {
-                if let Some(edit) = self.picture_edit.as_mut() {
+        if requested && !editing_text && self.plus_editor.edit.is_some() {
+            if let Some(mark) = crate::ui::plus_editor::copied_mark() {
+                if let Some(edit) = self.plus_editor.edit.as_mut() {
                     edit.paste_mark(&mark);
                 }
                 ctx.data_mut(|data| data.insert_temp(frame_id, (frame, true)));
@@ -15558,6 +15565,7 @@ fn notification_eligible(chat: &Chat, now: i64, message_at: i64) -> bool {
 }
 
 mod calls;
+pub mod plus_editor;
 pub use calls::CallPerson;
 
 /// The composer characters in `start..end`, if the range is a real one.
@@ -16887,7 +16895,6 @@ mod tests {
                 height: 6,
                 crop: crate::model::PictureCrop::full(8, 6),
                 turns: 0,
-                marks: Vec::new(),
             },
         );
         let first_id = app.account().id.clone();
@@ -27109,7 +27116,6 @@ mod tests {
                 height: 4,
                 crop: crate::model::PictureCrop::full(4, 4),
                 turns: 0,
-                marks: Vec::new(),
             },
         );
         // Unstaged while its crop is still being written.
@@ -27646,7 +27652,11 @@ mod tests {
             Pending::Picture { width: 2, height: 1, rgba, .. }
                 if rgba[..] == [0, 0, 255, 255, 255, 0, 0, 255]
         ));
-        assert!(app.picture_edit.is_some(), "the cropper opens on the photo");
+        // ZFPlus: its own photo editor.
+        assert!(
+            app.plus_editor.edit.is_some(),
+            "the cropper opens on the photo"
+        );
     }
 
     /// Going to another chat closes the camera, so its photo never lands there.
