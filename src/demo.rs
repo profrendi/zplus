@@ -4621,6 +4621,11 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                             [10, 132, 255, 255],
                         ),
                         mark(
+                            MarkTool::Highlighter,
+                            &[[0.08, 0.9], [0.4, 0.92], [0.3, 0.88], [0.5, 0.9]],
+                            [255, 204, 0, 255],
+                        ),
+                        mark(
                             MarkTool::Pixelate,
                             &[[0.6, 0.85], [0.95, 0.97]],
                             [0, 0, 0, 255],
@@ -10750,6 +10755,36 @@ mod tests {
         }
         frame_with(app, ctx, vec![primary(to, false)]);
         render(app, ctx);
+    }
+
+    /// ZFPlus: the highlighter draws a stroke that stays its own object, as
+    /// the pen does, its picture kept only while the editor is open.
+    #[test]
+    fn the_editor_highlights_and_lets_the_stroke_go_with_it() {
+        use crate::plus_picture::{EditorAction, MarkTool};
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        apply_flags(&mut app, Some("photo-editor"));
+        app.plus_editor
+            .edit
+            .as_mut()
+            .expect("the editor is open")
+            .tool = MarkTool::Highlighter;
+        render(&mut app, &ctx);
+        render(&mut app, &ctx);
+        let from = editor_point(&ctx, [0.2, 0.3]);
+        let to = editor_point(&ctx, [0.6, 0.31]);
+        drag_between(&mut app, &ctx, from, to);
+        let marks = &app.plus_editor.edit.as_ref().unwrap().marks;
+        assert_eq!(marks.len(), 1);
+        assert_eq!(marks[0].tool, MarkTool::Highlighter);
+        assert_eq!(crate::ui::plus_editor::highlights_kept(&ctx), 1);
+        app.actions
+            .push(crate::model::Action::PlusEditor(EditorAction::Cancel));
+        render(&mut app, &ctx);
+        render(&mut app, &ctx);
+        assert_eq!(crate::ui::plus_editor::highlights_kept(&ctx), 0);
     }
 
     /// ZFPlus: what is drawn stays its own object until the picture is sent:
@@ -27993,7 +28028,6 @@ mod tests {
                 Stop::Messages,
                 Stop::Chats,
                 Stop::Calls,
-                Stop::Updates,
                 Stop::Communities,
                 Stop::Starred,
                 Stop::Archived,
@@ -28112,7 +28146,6 @@ mod tests {
                         Stop::Messages,
                         Stop::Chats,
                         Stop::Calls,
-                        Stop::Updates,
                         Stop::Communities,
                         Stop::Starred,
                         Stop::Archived,
@@ -31475,7 +31508,7 @@ mod rail_tests {
                     let mut expected = vec![
                         Stop::Chats,
                         Stop::Calls,
-                        Stop::Updates,
+                        Stop::Communities,
                         Stop::Starred,
                         Stop::Archived,
                         Stop::Locked,

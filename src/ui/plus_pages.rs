@@ -43,7 +43,7 @@ fn header(ui: &mut egui::Ui, app: &mut App, title: &str, note: &str) {
     ui.add_space(8.0);
 }
 
-fn field(ui: &mut egui::Ui, id: &str, hint: &str, multiline: bool) -> String {
+pub(super) fn field(ui: &mut egui::Ui, id: &str, hint: &str, multiline: bool) -> String {
     let id = egui::Id::unique(("plus-field", id));
     let mut text: String = ui.data(|data| data.get_temp(id)).unwrap_or_default();
     let editor = if multiline {
@@ -56,7 +56,7 @@ fn field(ui: &mut egui::Ui, id: &str, hint: &str, multiline: bool) -> String {
     text
 }
 
-fn clear_field(ui: &egui::Ui, id: &str) {
+pub(super) fn clear_field(ui: &egui::Ui, id: &str) {
     ui.data_mut(|data| data.remove::<String>(egui::Id::unique(("plus-field", id))));
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn forget_pictures(ctx: &egui::Context) {
 pub(crate) fn release_textures(app: &App, ctx: &egui::Context) {
     let open = matches!(
         app.dialog,
-        Some(Dialog::Status | Dialog::Channels | Dialog::Communities | Dialog::BusinessTools)
+        Some(Dialog::Status | Dialog::Channels | Dialog::BusinessTools)
     );
     if !open {
         forget_pictures(ctx);
@@ -1318,162 +1318,6 @@ pub fn channels(app: &mut App, ui: &mut egui::Ui) {
         data.insert_temp(search_id, search);
         data.insert_temp(egui::Id::unique("channels-mode"), mode);
     });
-}
-
-/// Communities: each with its groups and their newest message at the left;
-/// at the right, making one.
-pub fn communities(app: &mut App, ui: &mut egui::Ui) {
-    let palette = app.palette;
-    if opened(ui, "communities") {
-        app.actions.push(Action::Plus(PlusRequest::LoadCommunities));
-    }
-    header(ui, app, "Communities", "");
-    let expanded_id = egui::Id::unique("communities-expanded");
-    let mut expanded: std::collections::HashSet<String> = ui
-        .data(|data| data.get_temp(expanded_id))
-        .unwrap_or_default();
-    panes(
-        ui,
-        app,
-        |ui, app| match app.plus_communities.clone() {
-            None => {
-                theme::text(ui, "Asking WhatsApp…", theme::regular(13.0), palette.dim);
-            }
-            Some(Err(error)) => {
-                theme::paragraph(
-                    ui,
-                    format!("WhatsApp did not answer: {error}"),
-                    theme::regular(13.0),
-                    palette.danger,
-                );
-            }
-            Some(Ok(communities)) if communities.is_empty() => {
-                theme::paragraph(
-                    ui,
-                    "You are in no community yet.",
-                    theme::regular(13.0),
-                    palette.dim,
-                );
-            }
-            Some(Ok(communities)) => {
-                let picked: Option<String> =
-                    ui.data(|data| data.get_temp(super::plus_community::picked_id()));
-                for community in communities {
-                    let lit = picked.as_deref() == Some(community.id.as_str());
-                    if person_line(ui, app, &community.id, &community.name, "", None, lit).clicked()
-                    {
-                        ui.data_mut(|data| {
-                            data.insert_temp(
-                                super::plus_community::picked_id(),
-                                community.id.clone(),
-                            )
-                        });
-                        // Its info goes where the chat goes.
-                        app.actions.push(Action::CloseChat);
-                    }
-                    let open = expanded.contains(&community.id);
-                    let shown = if open {
-                        community.groups.len()
-                    } else {
-                        community.groups.len().min(3)
-                    };
-                    let ordered = super::plus_community::ordered(&community);
-                    for (group, name, joined) in ordered.iter().take(shown) {
-                        let announcements =
-                            community.announcements.as_deref() == Some(group.as_str());
-                        super::plus_community::group_row(
-                            ui,
-                            app,
-                            &community.id,
-                            group,
-                            name,
-                            *joined,
-                            announcements,
-                        );
-                    }
-                    if community.groups.len() > 3 {
-                        let label = if open { "Show less" } else { "View all" };
-                        if ui
-                            .add(
-                                egui::Button::new(egui::RichText::new(label).color(palette.accent))
-                                    .frame(false),
-                            )
-                            .clicked()
-                        {
-                            if open {
-                                expanded.remove(&community.id);
-                            } else {
-                                expanded.insert(community.id.clone());
-                            }
-                        }
-                    }
-                    ui.separator();
-                }
-            }
-        },
-        |ui, app| {
-            // A picked community, as Community info shows it.
-            let picked: Option<String> =
-                ui.data(|data| data.get_temp(super::plus_community::picked_id()));
-            let shown = match (&picked, &app.plus_communities) {
-                (Some(id), Some(Ok(communities))) => {
-                    communities.iter().find(|found| found.id == *id).cloned()
-                }
-                _ => None,
-            };
-            if let Some(community) = shown {
-                ui.horizontal(|ui| {
-                    if theme::icon_button(
-                        ui,
-                        Icon::X,
-                        18.0,
-                        palette.secondary,
-                        palette.text,
-                        "Close community info",
-                    )
-                    .clicked()
-                    {
-                        ui.data_mut(|data| {
-                            data.remove::<String>(super::plus_community::picked_id())
-                        });
-                    }
-                    theme::text(ui, "Community info", theme::semibold(16.0), palette.text);
-                });
-                super::plus_community::info(app, ui, &community);
-                return;
-            }
-            placeholder(
-                ui,
-                app,
-                Icon::Users,
-                "Create communities",
-                "Bring members together in topic-based groups and easily send them admin announcements.",
-            );
-            ui.set_max_width(460.0);
-            let name = field(ui, "community-name", "Community name", false);
-            let description = field(ui, "community-description", "Description (optional)", true);
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled_ui(!name.trim().is_empty(), |ui| {
-                        theme::pill_button(ui, &palette, "Create community", true)
-                    })
-                    .inner
-                    .clicked()
-                {
-                    app.actions.push(Action::Plus(PlusRequest::CreateCommunity {
-                        name,
-                        description,
-                    }));
-                    clear_field(ui, "community-name");
-                    clear_field(ui, "community-description");
-                }
-                if ui.button("Refresh").clicked() {
-                    app.actions.push(Action::Plus(PlusRequest::LoadCommunities));
-                }
-            });
-        },
-    );
-    ui.data_mut(|data| data.insert_temp(expanded_id, expanded));
 }
 
 /// Business tools: the profile, lists, quick replies and the catalogue.

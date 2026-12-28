@@ -261,15 +261,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             ui.add_space(GAP);
         }
         // ZFPlus: Chats with Archived under it, Calls with Starred under it,
-        // then ZapFast's Updates and Communities; at the foot every
-        // account's unread chats, Locked, then the eye, About and Lock above
-        // Settings.
+        // then ZapFast's Communities; its Updates page stands down for
+        // ZFPlus's Status below. At the foot every account's unread chats,
+        // Locked, then the eye, About and Lock above Settings.
         let top: Vec<Destination> = [
             Destination::Chats,
             Destination::Archived,
             Destination::Calls,
             Destination::Starred,
-            Destination::Updates,
             Destination::Communities,
         ]
         .into_iter()
@@ -296,12 +295,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             } else {
                 0.0
             };
-        // ZFPlus: Status, Channels, Communities, Media gallery and, for a
+        // ZFPlus: Status, Channels, Media gallery and, for a
         // business, Business tools, under the destinations. A short window
         // keeps what it had and shows those that fit.
         let business = app.business == Some(true);
         let room = ((ui.available_height() - minimum) / (PLATE + GAP)).max(0.0) as usize;
-        let pages = (4 + usize::from(business)).min(room);
+        let pages = (3 + usize::from(business)).min(room);
         let minimum = minimum + pages as f32 * (PLATE + GAP);
         // Only a window too short for the rail scrolls it. One that fits
         // holds it still, so a touchpad over it cannot nudge the top plate
@@ -339,12 +338,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
                     "Channels",
                     "plus-channels",
                     crate::model::Dialog::Channels,
-                ),
-                (
-                    Icon::Users,
-                    "Communities",
-                    "plus-communities",
-                    crate::model::Dialog::Communities,
                 ),
                 (
                     Icon::Image,

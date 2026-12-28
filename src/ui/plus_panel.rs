@@ -62,7 +62,6 @@ pub(crate) fn region(app: &App, ctx: &egui::Context, dialog: &Dialog) -> Option<
     match dialog {
         Dialog::Status
         | Dialog::Channels
-        | Dialog::Communities
         | Dialog::BusinessTools
         | Dialog::Gallery
         | Dialog::Labels => Some(column()),
@@ -76,7 +75,6 @@ pub(crate) fn is_page(dialog: &Dialog) -> bool {
         dialog,
         Dialog::Status
             | Dialog::Channels
-            | Dialog::Communities
             | Dialog::BusinessTools
             | Dialog::Gallery
             | Dialog::Labels
@@ -175,13 +173,11 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context, dialog: Dialog, region: e
             match dialog {
                 Dialog::Status => crate::plus::enter(crate::plus::Section::Status),
                 Dialog::Channels => crate::plus::enter(crate::plus::Section::Channels),
-                Dialog::Communities => crate::plus::enter(crate::plus::Section::Communities),
                 _ => crate::plus::enter(crate::plus::Section::Chats),
             }
             match dialog {
                 Dialog::Status => super::plus_pages::status(app, ui),
                 Dialog::Channels => super::plus_pages::channels(app, ui),
-                Dialog::Communities => super::plus_pages::communities(app, ui),
                 Dialog::BusinessTools => super::plus_pages::business_tools(app, ui),
                 Dialog::Gallery => super::plus_gallery::page(app, ui),
                 Dialog::Labels => {

@@ -140,6 +140,8 @@ pub fn paint_card_badge(
 
 /// Left-pane list of all participating communities and their key groups.
 pub fn list(app: &mut App, ui: &mut egui::Ui) {
+    // ZFPlus: Private Mode follows the page's own switch.
+    crate::plus::enter(crate::plus::Section::Communities);
     let palette = app.palette;
     let locale = app.locale;
     if app.communities.is_empty() {
@@ -363,6 +365,8 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
         1,
     )
     .paint(ui, pos2(left, line_y), line_color);
+    // ZFPlus: Private Mode covers it until the pointer is on it.
+    super::plus_community::veil_row(ui, &palette, rect, lead);
     response
 }
 
@@ -626,7 +630,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo, subtitle:
                         let width = ui.available_width().max(1.0);
                         // The name and the line under it align with the
                         // picture's edges, as the chat header's.
-                        ui.allocate_ui_with_layout(
+                        let named = ui.allocate_ui_with_layout(
                             vec2(width, 40.0),
                             Layout::top_down(Align::Min),
                             |ui| {
@@ -646,6 +650,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo, subtitle:
                                 });
                             },
                         );
+                        // ZFPlus: Private Mode covers it as it does a chat's.
+                        super::plus_community::veil_header(ui, &palette, named.response.rect);
                     });
                 });
             });
@@ -668,6 +674,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo, subtitle:
 
 /// Central-pane overview for the Communities tab when no chat is open.
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
+    // ZFPlus: Private Mode follows the page's own switch.
+    crate::plus::enter(crate::plus::Section::Communities);
     let palette = app.palette;
     let locale = app.locale;
     let selected = app

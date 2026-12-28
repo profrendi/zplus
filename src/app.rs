@@ -1479,7 +1479,7 @@ fn tray_action(event: fastframe_tray::Event, window_hidden: bool) -> Option<Acti
         Event::Toggle | Event::Menu(TRAY_SHOW) if window_hidden => Action::ShowWindow,
         Event::Toggle | Event::Menu(TRAY_SHOW) => Action::HideWindow,
         Event::Menu(TRAY_LOCK) => Action::LockApp,
-        Event::Menu(TRAY_CHECK) => Action::CheckForUpdates,
+        Event::Menu(TRAY_CHECK) => Action::PlusCheckForUpdates,
         Event::Menu(TRAY_UPDATE) => Action::UpdateAndRestart,
         Event::Menu(TRAY_QUIT) => Action::Quit,
         Event::Menu(_) => return None,
@@ -3192,7 +3192,13 @@ impl App {
                 self.plus_communities = Some(communities);
             }
             PlusAnswer::Catalog(catalog) => self.catalog = Some(catalog),
-            PlusAnswer::Done(Ok(said)) => self.toast(said),
+            PlusAnswer::Done(Ok(said)) => {
+                self.toast(said);
+                // A community made, or a group joined, shows at once.
+                if self.page == Page::Communities {
+                    self.actions.push(Action::RefreshCommunities);
+                }
+            }
             PlusAnswer::Done(Err(error)) => self.toast_error(error),
         }
     }
@@ -11947,7 +11953,7 @@ impl App {
                 self.inspect_update();
             }
             Action::CloseUpdate => self.show_update = false,
-            Action::CheckForUpdates => {
+            Action::PlusCheckForUpdates => {
                 // Started here, not on the next tick: with the window in the
                 // tray no tick may come until something else wakes the app.
                 self.last_update_check = Some(Instant::now());
@@ -15467,7 +15473,7 @@ fn allowed_while_locked(action: &Action) -> bool {
             // ZFPlus: an update shows nothing the lock hides, so the tray
             // and its notification update a locked app too; it asks for
             // the password again once restarted.
-            | Action::CheckForUpdates
+            | Action::PlusCheckForUpdates
             | Action::DownloadUpdate
             | Action::InstallUpdate
             | Action::UpdateAndRestart
@@ -23212,7 +23218,7 @@ mod tests {
         use fastframe_tray::Event;
         assert!(matches!(
             super::tray_action(Event::Menu(super::TRAY_CHECK), true),
-            Some(Action::CheckForUpdates)
+            Some(Action::PlusCheckForUpdates)
         ));
         assert!(matches!(
             super::tray_action(Event::Menu(super::TRAY_UPDATE), true),

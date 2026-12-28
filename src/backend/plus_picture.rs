@@ -217,10 +217,11 @@ pub fn draw_marks(picture: &mut image::RgbaImage, marks: &[Mark]) {
             continue;
         }
         let mut paint = Paint::default();
-        paint.set_color_rgba8(mark.color[0], mark.color[1], mark.color[2], mark.color[3]);
+        let [r, g, b, a] = mark.line_color();
+        paint.set_color_rgba8(r, g, b, a);
         paint.anti_alias = true;
         let stroke = Stroke {
-            width: (mark.width * short).max(1.0),
+            width: (mark.line_width() * short).max(1.0),
             line_cap: LineCap::Round,
             line_join: LineJoin::Round,
             ..Stroke::default()
@@ -229,7 +230,8 @@ pub fn draw_marks(picture: &mut image::RgbaImage, marks: &[Mark]) {
         let (x1, y1) = at(last);
         let mut path = PathBuilder::new();
         match mark.tool {
-            MarkTool::Pen => {
+            // One path, so a stroke that crosses itself is no darker there.
+            MarkTool::Pen | MarkTool::Highlighter => {
                 path.move_to(x0, y0);
                 for &point in &mark.points[1..] {
                     let (x, y) = at(point);
@@ -303,6 +305,52 @@ pub fn draw_marks(picture: &mut image::RgbaImage, marks: &[Mark]) {
     if let Some(pixmap) = canvas {
         from_pixmap(picture, &pixmap);
     }
+}
+
+/// ZFPlus: a pen or highlighter stroke alone, for the editor to show: where
+/// its box starts on a picture of `size`, the box's own size, and its
+/// premultiplied pixels. Drawn as it will be written, so a see-through stroke
+/// that crosses itself is one even colour on screen too.
+pub fn stroke_image(mark: &Mark, size: [f32; 2]) -> Option<([f32; 2], [usize; 2], Vec<u8>)> {
+    let short = size[0].min(size[1]).max(1.0);
+    let width = (mark.line_width() * short).max(1.0);
+    let [left, top, right, bottom] = mark.bounds();
+    let room = width / 2.0 + 1.0;
+    let from = [
+        (left * size[0] - room).floor(),
+        (top * size[1] - room).floor(),
+    ];
+    let wide = (right * size[0] + room).ceil() - from[0];
+    let tall = (bottom * size[1] + room).ceil() - from[1];
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(wide as u32, tall as u32)?;
+    let point = |[x, y]: [f32; 2]| (x * size[0] - from[0], y * size[1] - from[1]);
+    let mut path = resvg::tiny_skia::PathBuilder::new();
+    let (x, y) = point(*mark.points.first()?);
+    path.move_to(x, y);
+    for &next in &mark.points[1..] {
+        let (x, y) = point(next);
+        path.line_to(x, y);
+    }
+    if mark.points.len() == 1 {
+        path.line_to(x + 0.01, y);
+    }
+    let mut paint = resvg::tiny_skia::Paint::default();
+    let [r, g, b, a] = mark.line_color();
+    paint.set_color_rgba8(r, g, b, a);
+    paint.anti_alias = true;
+    pixmap.stroke_path(
+        &path.finish()?,
+        &paint,
+        &resvg::tiny_skia::Stroke {
+            width,
+            line_cap: resvg::tiny_skia::LineCap::Round,
+            line_join: resvg::tiny_skia::LineJoin::Round,
+            ..Default::default()
+        },
+        resvg::tiny_skia::Transform::identity(),
+        None,
+    );
+    Some((from, [wide as usize, tall as usize], pixmap.take()))
 }
 
 /// ZFPlus: how round a rounded rectangle's corners are: a sixth of its
@@ -519,6 +567,40 @@ mod tests {
         assert_eq!(picture.get_pixel(100, 50).0, [255, 0, 0, 255]);
         assert_eq!(picture.get_pixel(100, 5).0, [255, 255, 255, 255]);
         assert_eq!(picture.get_pixel(5, 50).0, [255, 255, 255, 255]);
+    }
+
+    /// ZFPlus: words under a highlighter stay readable, and a stroke that
+    /// goes back over itself is one even colour.
+    #[test]
+    fn a_highlighter_leaves_what_is_under_it_readable() {
+        let mut picture = white(200, 100);
+        picture.put_pixel(60, 50, image::Rgba([0, 0, 0, 255]));
+        draw_marks(
+            &mut picture,
+            &[mark(
+                MarkTool::Highlighter,
+                &[[0.1, 0.5], [0.9, 0.5], [0.5, 0.5]],
+            )],
+        );
+        let once = picture.get_pixel(40, 50).0;
+        assert_eq!(once[0], 255);
+        assert!((140..170).contains(&once[1]), "see-through: {once:?}");
+        assert_eq!(picture.get_pixel(150, 50).0, once, "not darker twice over");
+        assert!(picture.get_pixel(60, 50).0[0] < 120, "the dark dot shows");
+    }
+
+    /// ZFPlus: a highlighter shown in the editor is drawn by the same code
+    /// as the one written, in its own box.
+    #[test]
+    fn the_shown_highlighter_is_the_written_one() {
+        let marker = mark(MarkTool::Highlighter, &[[0.2, 0.5], [0.8, 0.5]]);
+        let (at, [width, height], rgba) = stroke_image(&marker, [200.0, 100.0]).expect("draws");
+        // Half the line's width around its ends, which are round.
+        let half = marker.line_width() * 100.0 / 2.0;
+        assert!(at[0] <= 40.0 - half && at[0] > 40.0 - half - 3.0);
+        assert!(at[1] <= 50.0 - half);
+        let middle = ((height / 2) * width + width / 2) * 4;
+        assert_eq!(&rgba[middle..middle + 4], &[102, 0, 0, 102]);
     }
 
     /// ZFPlus: an arrow has its head at the end it was drawn to, and a

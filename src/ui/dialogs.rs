@@ -46,13 +46,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::ConfirmLeaveGroup(_) => 380.0,
                 Dialog::PairWithPhone => 380.0,
                 Dialog::NewContact => 380.0,
-                // ZFPlus: the Status, Channels, Communities and Business
-                // tools pages, large.
-                Dialog::Status
-                | Dialog::Channels
-                | Dialog::Communities
-                | Dialog::BusinessTools
-                | Dialog::Gallery => {
+                Dialog::NewCommunity => 420.0,
+                // ZFPlus: the Status, Channels and Business tools pages,
+                // large.
+                Dialog::Status | Dialog::Channels | Dialog::BusinessTools | Dialog::Gallery => {
                     let width = ui.ctx().content_rect().width();
                     (width * 0.7)
                         .clamp(480.0, 980.0)
@@ -174,7 +171,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::ConfirmUninstall => confirm_uninstall(app, ui),
                 Dialog::Status => super::plus_pages::status(app, ui),
                 Dialog::Channels => super::plus_pages::channels(app, ui),
-                Dialog::Communities => super::plus_pages::communities(app, ui),
+                Dialog::NewCommunity => super::plus_community::create(app, ui),
                 Dialog::BusinessTools => super::plus_pages::business_tools(app, ui),
                 Dialog::Gallery => super::plus_gallery::page(app, ui),
                 Dialog::StickerPack => sticker_pack(app, ui),

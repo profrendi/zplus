@@ -3,19 +3,13 @@
 //! A community's group carries the community's picture in its header with
 //! a menu of the community's groups: Announcements first, then each group
 //! with its newest message, time and unread count, then View community.
-//! The Communities page shows a picked community the way Community info
-//! does: its picture, name, size, description and its groups, those
-//! joined and those to join.
+//! ZapFast's own Communities page shows the communities; this adds the
+//! dialog that makes one.
 
 use crate::app::App;
-use crate::model::{Action, Dialog, PlusCommunity, PlusRequest};
+use crate::model::{Action, PlusCommunity, PlusRequest};
 use crate::theme::{self, Icon, Palette};
 use egui::{Color32, Rect, Vec2, pos2};
-
-/// The community the Communities page shows.
-pub(crate) fn picked_id() -> egui::Id {
-    egui::Id::unique("communities-picked")
-}
 
 /// The community `chat` belongs to, as last loaded.
 pub(crate) fn of(app: &mut App, chat: &str) -> Option<PlusCommunity> {
@@ -145,14 +139,7 @@ pub(crate) fn group_row(
     let clicked = response.on_hover_text(name).clicked();
     if clicked {
         if joined {
-            // From the Communities page the page stays beside the chat;
-            // from a group's header menu the chat simply opens.
-            if app.dialog == Some(Dialog::Communities) {
-                let ctx = ui.ctx().clone();
-                super::plus_panel::open_beside(app, &ctx, Dialog::Communities, group);
-            } else {
-                app.actions.push(Action::OpenChat(group.to_owned()));
-            }
+            app.actions.push(Action::OpenChat(group.to_owned()));
         } else {
             app.actions
                 .push(Action::Plus(PlusRequest::JoinCommunityGroup {
@@ -231,8 +218,8 @@ pub(crate) fn header_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette,
                 });
             ui.add_space(4.0);
             if super::widgets::menu_item(ui, palette, Some(Icon::ChevronRight), "View community") {
-                ui.data_mut(|data| data.insert_temp(picked_id(), community.id.clone()));
-                app.actions.push(Action::ShowDialog(Dialog::Communities));
+                app.actions
+                    .push(Action::OpenCommunity(community.id.clone()));
                 picked = true;
             }
             if picked {
@@ -268,81 +255,86 @@ pub(crate) fn ordered(community: &PlusCommunity) -> Vec<(String, String, bool)> 
     groups
 }
 
-/// Community info, as the Communities page's right pane shows a picked one.
-pub(crate) fn info(app: &mut App, ui: &mut egui::Ui, community: &PlusCommunity) {
+/// Makes a community: its name and, if wanted, what it is about.
+pub(crate) fn create(app: &mut App, ui: &mut egui::Ui) {
+    use super::plus_pages::{clear_field, field};
     let palette = app.palette;
-    egui::ScrollArea::vertical()
-        .id_salt(("community-info", &community.id))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(12.0);
-                let picture = app.avatar(&community.id);
-                let (face, _) = ui.allocate_exact_size(Vec2::splat(128.0), egui::Sense::hover());
-                super::widgets::paint_avatar(
-                    ui,
-                    &palette,
-                    face,
-                    &community.name,
-                    &community.id,
-                    picture.as_deref(),
-                );
-                ui.add_space(10.0);
-                theme::text(ui, &community.name, theme::regular(24.0), palette.text);
-                let groups = community
-                    .groups
-                    .iter()
-                    .filter(|(id, ..)| community.announcements.as_deref() != Some(id.as_str()))
-                    .count();
-                let mut line = format!(
-                    "Community · {groups} {}",
-                    if groups == 1 { "group" } else { "groups" }
-                );
-                if let Some(members) = community.members {
-                    line.push_str(&format!(" · {members} members"));
-                }
-                theme::text(ui, line, theme::regular(14.0), palette.secondary);
-            });
-            ui.add_space(14.0);
-            if !community.description.is_empty() {
-                ui.set_max_width(640.0);
-                theme::paragraph(
-                    ui,
-                    &community.description,
-                    theme::regular(14.0),
-                    palette.text,
-                );
-                ui.add_space(12.0);
-            }
-            let ordered = ordered(community);
-            let section = |ui: &mut egui::Ui, title: &str| {
-                ui.add_space(10.0);
-                theme::text(ui, title, theme::regular(13.5), palette.secondary);
-                ui.add_space(4.0);
-            };
-            let announcements = community.announcements.clone();
-            if let Some((group, name, joined)) = ordered
-                .iter()
-                .find(|(id, ..)| Some(id) == announcements.as_ref())
-            {
-                group_row(ui, app, &community.id, group, name, *joined, true);
-            }
-            let inside: Vec<_> = ordered
-                .iter()
-                .filter(|(id, _, joined)| *joined && Some(id) != announcements.as_ref())
-                .collect();
-            if !inside.is_empty() {
-                section(ui, "Groups you're in");
-                for (group, name, joined) in inside {
-                    group_row(ui, app, &community.id, group, name, *joined, false);
-                }
-            }
-            let outside: Vec<_> = ordered.iter().filter(|(_, _, joined)| !*joined).collect();
-            if !outside.is_empty() {
-                section(ui, "Groups you can join");
-                for (group, name, joined) in outside {
-                    group_row(ui, app, &community.id, group, name, *joined, false);
-                }
-            }
-        });
+    theme::text(ui, "New community", theme::semibold(18.0), palette.text);
+    theme::paragraph(
+        ui,
+        "Bring members together in topic-based groups and easily send them admin announcements.",
+        theme::regular(13.0),
+        palette.secondary,
+    );
+    ui.add_space(6.0);
+    let name = field(ui, "community-name", "Community name", false);
+    let description = field(ui, "community-description", "Description (optional)", true);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let ready = !name.trim().is_empty() && app.is_connected();
+        if ui
+            .add_enabled_ui(ready, |ui| {
+                theme::pill_button(ui, &palette, "Create community", true)
+            })
+            .inner
+            .clicked()
+        {
+            app.actions.push(Action::Plus(PlusRequest::CreateCommunity {
+                name,
+                description,
+            }));
+            clear_field(ui, "community-name");
+            clear_field(ui, "community-description");
+            app.actions.push(Action::CloseDialog);
+        }
+        if theme::pill_button(ui, &palette, "Cancel", false).clicked() {
+            app.actions.push(Action::CloseDialog);
+        }
+    });
+}
+
+/// Covers a row of the Communities page as Private Mode covers a chat's:
+/// its picture, its name and the line under it, each by its own switch,
+/// until the pointer is on it.
+pub(crate) fn veil_row(ui: &egui::Ui, palette: &Palette, row: Rect, face: Rect) {
+    use super::chats::row_layout;
+    let plus = crate::plus::get();
+    if crate::plus::pointer_over(ui, row) {
+        return;
+    }
+    let left = row.left() + row_layout::TEXT_LEFT;
+    let right = row.right() - row_layout::RIGHT_INSET - 60.0;
+    let line = |top: f32| {
+        let top = row.top() + top;
+        Rect::from_min_max(pos2(left, top), pos2(right.max(left), top + 18.0))
+    };
+    if plus.blur_photos() {
+        crate::plus::blur_avatar(ui, palette, face);
+    }
+    if plus.blur_names() {
+        crate::plus::blur_text(ui, palette, line(row_layout::NAME_TOP), palette.sidebar());
+    }
+    if plus.blur_recent() {
+        crate::plus::blur_text(ui, palette, line(row_layout::LINE_TOP), palette.sidebar());
+    }
+}
+
+/// The same over an open community's header, whose name and the line under
+/// it stand in `text`, right of its picture.
+pub(crate) fn veil_header(ui: &egui::Ui, palette: &Palette, text: Rect) {
+    let plus = crate::plus::get();
+    let gap = 4.0 + ui.spacing().item_spacing.x;
+    let face = Rect::from_min_size(
+        pos2(text.left() - gap - 40.0, text.top()),
+        Vec2::splat(40.0),
+    );
+    if crate::plus::pointer_over(ui, text.union(face)) {
+        return;
+    }
+    if plus.blur_photos() {
+        crate::plus::blur_avatar(ui, palette, face);
+    }
+    if plus.blur_names() {
+        crate::plus::blur_text(ui, palette, text, palette.panel);
+    }
 }

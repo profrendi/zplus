@@ -969,6 +969,7 @@ fastframe_icons::icons! {
         Paperclip => "paperclip",
         Pause => lucide "pause",
         Pencil => lucide "pencil",
+        DrawHighlighter => "highlighter",
         Phone => "phone",
         PhoneIncoming => "phone-incoming",
         PhoneMissed => "phone-missed",

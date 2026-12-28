@@ -195,7 +195,8 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             match take_destination(input) {
                 Some(1) => actions.extend(super::rail::Destination::Chats.actions(app)),
                 Some(2) => actions.extend(super::rail::Destination::Calls.actions(app)),
-                Some(3) => actions.extend(super::rail::Destination::Updates.actions(app)),
+                // ZFPlus: Status in place of ZapFast's Updates.
+                Some(3) => actions.push(Action::ShowDialog(crate::model::Dialog::Status)),
                 Some(4) => actions.extend(super::rail::Destination::Communities.actions(app)),
                 _ => {}
             }
@@ -1222,7 +1223,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+1..9", "Open a chat by its position in the chat list"),
     ("Ctrl+Shift+1", "Chats"),
     ("Ctrl+Shift+2", "Calls"),
-    ("Ctrl+Shift+3", "Updates"),
+    ("Ctrl+Shift+3", "Status"),
     ("Ctrl+Shift+4", "Communities"),
     ("↑", "Edit the previous message (when the input is empty)"),
     ("Enter", "Send (Shift+Enter for a new line)"),
@@ -1301,7 +1302,7 @@ pub fn does(locale: crate::i18n::Locale, what: &'static str) -> std::borrow::Cow
         }
         "Chats" => gettext(locale, "Chats"),
         "Calls" => gettext(locale, "Calls"),
-        "Updates" => gettext(locale, "Updates"),
+        "Status" => gettext(locale, "Status"),
         "Communities" => gettext(locale, "Communities"),
         "Edit the previous message (when the input is empty)" => gettext(
             locale,

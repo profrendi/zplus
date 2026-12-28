@@ -12443,7 +12443,7 @@ impl Worker {
             .map(|(name, number)| {
                 let mut card = wa::message::ContactMessage::default();
                 card.display_name = Some(name.clone());
-                card.vcard = Some(contact_vcard(name, number));
+                card.vcard = Some(plus_contact_vcard(name, number));
                 card
             })
             .collect();
@@ -15985,7 +15985,7 @@ fn device_props(full_history: bool) -> DevicePropsOverride {
         .with_history_sync_config(sync)
 }
 
-fn contact_vcard(name: &str, number: &str) -> String {
+fn plus_contact_vcard(name: &str, number: &str) -> String {
     let digits: String = number.chars().filter(char::is_ascii_digit).collect();
     let name = name.replace(['\n', '\r'], " ").replace(';', ",");
     format!(
@@ -18378,7 +18378,7 @@ mod tests {
 
     #[test]
     fn a_shared_contact_card_carries_one_clean_name_and_the_number() {
-        let card = super::contact_vcard("Budi;\nSantoso", "+62 812-3456");
+        let card = super::plus_contact_vcard("Budi;\nSantoso", "+62 812-3456");
         assert!(card.starts_with("BEGIN:VCARD\nVERSION:3.0\n"), "{card}");
         assert!(card.contains("\nFN:Budi, Santoso\n"), "{card}");
         assert!(card.contains("waid=628123456:+628123456\n"), "{card}");
@@ -25298,7 +25298,7 @@ mod receipt_tests {
         }
     }
 
-    fn receipt(chat: &str, ids: &[&str], kind: ReceiptType) -> wa_events::Receipt {
+    pub(super) fn receipt(chat: &str, ids: &[&str], kind: ReceiptType) -> wa_events::Receipt {
         let chat: Jid = chat.parse().expect("jid");
         wa_events::Receipt::builder()
             .message_ids(ids.iter().map(|id| (*id).into()).collect())

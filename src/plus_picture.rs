@@ -75,6 +75,8 @@ pub enum MarkTool {
     /// Picks a mark to move, resize, recolour or delete.
     Select,
     Pen,
+    /// A wide see-through stroke, for marking words.
+    Highlighter,
     Line,
     Arrow,
     Rectangle,
@@ -101,6 +103,7 @@ impl MarkTool {
         matches!(
             self,
             MarkTool::Pen
+                | MarkTool::Highlighter
                 | MarkTool::Line
                 | MarkTool::Arrow
                 | MarkTool::Rectangle
@@ -109,6 +112,9 @@ impl MarkTool {
         )
     }
 }
+
+/// How much of a highlighter's colour covers what is under it, of 255.
+const HIGHLIGHTER_ALPHA: u16 = 102;
 
 /// ZFPlus: the four line widths the editor offers, as WhatsApp's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -838,7 +844,7 @@ impl Mark {
             && point[0] <= right + reach
             && point[1] >= top - reach
             && point[1] <= bottom + reach;
-        let reach = reach + self.width * size[0].min(size[1]) / 2.0;
+        let reach = reach + self.line_width() * size[0].min(size[1]) / 2.0;
         match self.tool {
             MarkTool::Stamp | MarkTool::Text | MarkTool::Pixelate => inside,
             MarkTool::Rectangle | MarkTool::RoundedRectangle | MarkTool::Ellipse => {
@@ -862,7 +868,7 @@ impl Mark {
                 }
                 (near_x && within_y) || (near_y && within_x)
             }
-            MarkTool::Pen | MarkTool::Line | MarkTool::Arrow => {
+            MarkTool::Pen | MarkTool::Highlighter | MarkTool::Line | MarkTool::Arrow => {
                 self.points
                     .windows(2)
                     .any(|pair| segment_distance(point, screen(pair[0]), screen(pair[1])) <= reach)
@@ -921,11 +927,33 @@ impl Mark {
         }
     }
 
-    /// A pen stroke that is almost straight, as a straight line: nothing in
+    /// How wide it is drawn, as a share of the picture's shorter side: a
+    /// highlighter is wide enough to cover a line of words.
+    pub fn line_width(&self) -> f32 {
+        if self.tool == MarkTool::Highlighter {
+            self.width * 3.0
+        } else {
+            self.width
+        }
+    }
+
+    /// The colour it is drawn in: a highlighter lets what is under it show.
+    pub fn line_color(&self) -> [u8; 4] {
+        let [r, g, b, a] = self.color;
+        if self.tool == MarkTool::Highlighter {
+            [r, g, b, (u16::from(a) * HIGHLIGHTER_ALPHA / 255) as u8]
+        } else {
+            self.color
+        }
+    }
+
+    /// A pen or highlighter stroke that is almost straight, as a straight
+    /// line: nothing in
     /// it strays from the line between its ends by more than a twentieth of
     /// that line's length. Anything else stays as drawn.
     pub fn straightened(self) -> Self {
-        if self.tool != MarkTool::Pen || self.points.len() < 3 {
+        let freehand = matches!(self.tool, MarkTool::Pen | MarkTool::Highlighter);
+        if !freehand || self.points.len() < 3 {
             return self;
         }
         let (Some(&first), Some(&last)) = (self.points.first(), self.points.last()) else {
@@ -943,7 +971,10 @@ impl Mark {
             return self;
         }
         Self {
-            tool: MarkTool::Line,
+            tool: match self.tool {
+                MarkTool::Highlighter => MarkTool::Highlighter,
+                _ => MarkTool::Line,
+            },
             points: vec![first, last],
             ..self
         }
@@ -1970,6 +2001,33 @@ mod tests {
         let curve = stroke(&[[0.1, 0.5], [0.5, 0.2], [0.9, 0.5]]).straightened();
         assert_eq!(curve.tool, crate::plus_picture::MarkTool::Pen);
         assert_eq!(curve.points.len(), 3);
+    }
+
+    /// ZFPlus: a highlighter is wider than a pen of the same width and lets
+    /// the picture show through, and drawn almost straight it straightens
+    /// without turning into a line.
+    #[test]
+    fn a_highlighter_is_wide_and_see_through() {
+        use super::{Mark, MarkTool};
+        let pen = Mark {
+            tool: MarkTool::Pen,
+            points: vec![[0.1, 0.5], [0.5, 0.503], [0.9, 0.5]],
+            color: [255, 204, 0, 255],
+            width: 0.01,
+            ..Default::default()
+        };
+        let marker = Mark {
+            tool: MarkTool::Highlighter,
+            ..pen.clone()
+        };
+        assert!(marker.line_width() > pen.line_width() * 2.0);
+        assert_eq!(pen.line_color(), pen.color);
+        assert_eq!(marker.line_color(), [255, 204, 0, 102]);
+        let straight = marker.straightened();
+        assert_eq!(straight.tool, MarkTool::Highlighter);
+        assert_eq!(straight.points, [[0.1, 0.5], [0.9, 0.5]]);
+        // Just off the line's middle, still on the marker's width.
+        assert!(straight.hits([0.5, 0.512], [100.0, 100.0], 0.0));
     }
 
     /// ZFPlus: with Shift, lines keep to eighths of a turn and shapes are

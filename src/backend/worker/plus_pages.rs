@@ -1128,8 +1128,19 @@ impl Worker {
     }
 
     /// ZFPlus: a read or play receipt for one of our status updates names
-    /// someone who saw it; kept for "Viewed by".
+    /// someone who saw it; kept for "Viewed by". One watched on the phone or
+    /// WhatsApp Web is seen here too, also when its receipt comes first.
     pub(super) fn plus_status_receipt(&mut self, receipt: &wa_events::Receipt) {
+        if matches!(
+            receipt.r#type,
+            ReceiptType::ReadSelf | ReceiptType::PlayedSelf
+        ) {
+            for id in &receipt.message_ids {
+                let _ = self.archive.plus_mark_status_seen(id);
+            }
+            self.plus_emit_statuses();
+            return;
+        }
         if !matches!(receipt.r#type, ReceiptType::Read | ReceiptType::Played) {
             return;
         }
@@ -1516,5 +1527,96 @@ mod tests {
         assert_eq!(post.kind, StatusKind::Image);
         assert_eq!(post.text, "Look");
         assert!(post.thumbnail.is_some() && post.mine);
+    }
+
+    /// With "Restore deleted messages" on, what its sender deletes for
+    /// everyone stays readable, also when WhatsApp delivers either again;
+    /// with it off it goes, and stays gone.
+    #[test]
+    fn a_deleted_message_stays_only_while_restoring_is_on() {
+        use super::super::receipt_tests::{PEER, worker};
+        use wa::message::protocol_message::Type;
+        for (restore, kept) in [(true, true), (false, false)] {
+            let settings = crate::plus::PlusSettings {
+                privacy_tricks: true,
+                restore_deleted: restore,
+                ..Default::default()
+            };
+            crate::plus::with_settings(settings, || {
+                let (mut worker, _events, _commands, _wa) = worker();
+                let now = crate::util::now();
+                let mut deliver = |id: &str, at: i64, message: &wa::Message| {
+                    let peer: Jid = PEER.parse().unwrap();
+                    let mut info = MessageInfo {
+                        id: id.into(),
+                        timestamp: whatsapp_rust::wacore::time::from_secs(at).unwrap(),
+                        ..Default::default()
+                    };
+                    info.source.chat = peer.clone();
+                    info.source.sender = peer;
+                    worker.ingest(&Arc::new(message.clone()), &info);
+                };
+                let mut words = wa::Message::default();
+                words.conversation = Some("fixture".into());
+                let mut revoke = wa::Message::default();
+                revoke.protocol_message = MessageField::some({
+                    let mut protocol = wa::message::ProtocolMessage::default();
+                    protocol.r#type = Some(Type::REVOKE);
+                    protocol.key = MessageField::some({
+                        let mut key = wa::MessageKey::default();
+                        key.from_me = Some(false);
+                        key.id = Some("m".into());
+                        key
+                    });
+                    protocol
+                });
+                deliver("m", now - 60, &words);
+                deliver("r", now - 30, &revoke);
+                deliver("m", now - 60, &words);
+                deliver("r", now - 30, &revoke);
+                let stored = worker.archive.message(PEER, "m").unwrap().unwrap();
+                assert_eq!(
+                    stored.content == Content::text("fixture"),
+                    kept,
+                    "restoring: {restore}, {:?}",
+                    stored.content
+                );
+                assert_eq!(
+                    worker.archive.plus_deleted_ids().unwrap().len(),
+                    usize::from(kept)
+                );
+            });
+        }
+    }
+
+    /// A status watched on the phone is not new here, whether the receipt
+    /// comes after it or before; someone else watching one says nothing.
+    #[test]
+    fn a_status_watched_on_the_phone_is_seen_here() {
+        use super::super::receipt_tests::{receipt, worker};
+        let (mut worker, _events, _commands, _wa) = worker();
+        let words = {
+            let mut message = wa::Message::default();
+            message.conversation = Some("A status".into());
+            message.encode_to_vec()
+        };
+        let now = crate::util::now();
+        for id in ["after", "unseen"] {
+            worker
+                .archive
+                .plus_add_status(id, "1@s.whatsapp.net", now, &words)
+                .unwrap();
+        }
+        let seen = |id: &str, kind| receipt("status@broadcast", &[id], kind);
+        worker.on_receipt(&seen("after", ReceiptType::ReadSelf));
+        worker.on_receipt(&seen("before", ReceiptType::ReadSelf));
+        worker.on_receipt(&seen("unseen", ReceiptType::Read));
+        worker
+            .archive
+            .plus_add_status("before", "1@s.whatsapp.net", now, &words)
+            .unwrap();
+        let known = worker.archive.plus_seen_statuses().unwrap();
+        assert!(known.contains("after") && known.contains("before"));
+        assert!(!known.contains("unseen"));
     }
 }

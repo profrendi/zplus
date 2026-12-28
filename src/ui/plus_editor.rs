@@ -1,5 +1,5 @@
 //! Crops and turns a staged picture over the whole window, before it is sent.
-//! ZFPlus: and draws on it, as WhatsApp's editor does: a pen, straight lines,
+//! ZFPlus: and draws on it, as WhatsApp's editor does: a pen, a highlighter, straight lines,
 //! arrows, rectangles (sharp or rounded), ellipses and pixelated areas, in
 //! six colours and four widths, shapes filled or not; text in five type
 //! styles, plain or in a filled box; and emoji, stickers and GIF pictures.
@@ -80,7 +80,7 @@ enum Change {
 }
 
 /// ZFPlus: the editor's tools in WhatsApp's order, with their names.
-const TOOLS: [(MarkTool, Icon, &str); 11] = [
+const TOOLS: [(MarkTool, Icon, &str); 12] = [
     (MarkTool::Crop, Icon::Crop, "Crop and turn"),
     (
         MarkTool::Select,
@@ -88,6 +88,7 @@ const TOOLS: [(MarkTool, Icon, &str); 11] = [
         "Move: pick something to move, resize or delete",
     ),
     (MarkTool::Pen, Icon::Pencil, "Pen"),
+    (MarkTool::Highlighter, Icon::DrawHighlighter, "Highlighter"),
     (
         MarkTool::Line,
         Icon::DrawLine,
@@ -329,6 +330,88 @@ fn stamp_texture(ctx: &egui::Context, image: &Arc<StampImage>) -> egui::TextureI
     shown
 }
 
+/// ZFPlus: textures of the highlighter's strokes, by their shape, and those
+/// this frame drew; the others go at its end.
+#[derive(Clone, Default)]
+struct Highlights {
+    kept: HashMap<u64, (egui::TextureHandle, Vec2, Vec2)>,
+    used: std::collections::HashSet<u64>,
+}
+
+fn highlights_id() -> egui::Id {
+    egui::Id::unique("plus-picture-editor-highlights")
+}
+
+/// How many highlighter strokes are kept as textures, for tests.
+#[cfg(test)]
+pub(crate) fn highlights_kept(ctx: &egui::Context) -> usize {
+    ctx.data(|data| data.get_temp::<Highlights>(highlights_id()))
+        .map_or(0, |highlights| highlights.kept.len())
+}
+
+/// ZFPlus: a highlighter's stroke as a texture, and its box on screen before
+/// any turn. Drawn from line segments, a see-through stroke would be darker
+/// at each joint. Its key leaves out where it is, so moving it draws nothing
+/// again.
+fn highlight(ctx: &egui::Context, mark: &Mark, picture: Rect) -> Option<(egui::TextureId, Rect)> {
+    use std::hash::{Hash as _, Hasher as _};
+    let scale = ctx.pixels_per_point();
+    let size = picture.size() * scale;
+    let first = *mark.points.first()?;
+    let start = vec2(first[0] * size.x, first[1] * size.y);
+    let mut key = std::hash::DefaultHasher::new();
+    let quarter = |value: f32| (value * 4.0).round() as i32;
+    mark.line_color().hash(&mut key);
+    quarter(mark.line_width() * size.min_elem()).hash(&mut key);
+    for point in &mark.points {
+        quarter(point[0] * size.x - start.x).hash(&mut key);
+        quarter(point[1] * size.y - start.y).hash(&mut key);
+    }
+    let key = key.finish();
+    let known = ctx.data_mut(|data| {
+        let highlights = data.get_temp_mut_or_default::<Highlights>(highlights_id());
+        highlights.used.insert(key);
+        highlights
+            .kept
+            .get(&key)
+            .map(|(texture, offset, size)| (texture.id(), *offset, *size))
+    });
+    let (texture, offset, drawn) = match known {
+        Some(known) => known,
+        None => {
+            let (from, [width, height], rgba) =
+                crate::backend::plus_picture::stroke_image(mark, size.into())?;
+            let offset = vec2(from[0], from[1]) - start;
+            let drawn = vec2(width as f32, height as f32);
+            let texture = ctx.load_texture(
+                "plus-picture-editor-highlight",
+                egui::ColorImage::from_rgba_premultiplied([width, height], &rgba),
+                egui::TextureOptions::LINEAR,
+            );
+            let id = texture.id();
+            ctx.data_mut(|data| {
+                data.get_temp_mut_or_default::<Highlights>(highlights_id())
+                    .kept
+                    .insert(key, (texture, offset, drawn));
+            });
+            (id, offset, drawn)
+        }
+    };
+    Some((
+        texture,
+        Rect::from_min_size(picture.min + (start + offset) / scale, drawn / scale),
+    ))
+}
+
+/// ZFPlus: lets go of the highlighter strokes this frame did not draw.
+fn prune_highlights(ctx: &egui::Context) {
+    ctx.data_mut(|data| {
+        let highlights = data.get_temp_mut_or_default::<Highlights>(highlights_id());
+        let used = std::mem::take(&mut highlights.used);
+        highlights.kept.retain(|key, _| used.contains(key));
+    });
+}
+
 /// ZFPlus: lets go of the textures of pictures no longer placed.
 fn prune_stamp_textures(ctx: &egui::Context, edit: &PictureEdit) {
     let kept: std::collections::HashSet<usize> = edit
@@ -372,7 +455,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         // stayed, 15 MB for five, until ZFPlus closed).
         let id = egui::Id::unique("plus-picture-editor-stamp-textures");
         if ctx.data(|data| data.get_temp::<StampTextures>(id).is_some()) {
-            ctx.data_mut(|data| data.remove::<StampTextures>(id));
+            ctx.data_mut(|data| {
+                data.remove::<StampTextures>(id);
+                data.remove::<Highlights>(highlights_id());
+            });
             crate::plus_info!(target: "plus:editor", "stamp textures released with the editor");
         }
         return;
@@ -1120,6 +1206,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     copy_and_cut(ctx, &mut edit);
     live_text(ctx, &mut edit);
     prune_stamp_textures(ctx, &edit);
+    prune_highlights(ctx);
     // The panel's thumbnails go when it closes.
     if edit.tool != MarkTool::Stamp {
         ctx.data_mut(|data| data.remove::<ThumbTextures>(thumb_textures_id()));
@@ -2428,7 +2515,7 @@ fn draw_input(
         && let (Some(mark), Some(at)) = (live.as_mut(), response.interact_pointer_pos())
     {
         let point = unit(at);
-        if mark.tool == MarkTool::Pen {
+        if matches!(mark.tool, MarkTool::Pen | MarkTool::Highlighter) {
             let moved = mark.points.last().is_none_or(|&[x, y]| {
                 ((point[0] - x) * picture.width()).abs() + ((point[1] - y) * picture.height()).abs()
                     >= 2.0
@@ -2463,7 +2550,7 @@ fn draw_input(
     };
     let span = ((last[0] - first[0]) * picture.width()).abs()
         + ((last[1] - first[1]) * picture.height()).abs();
-    (mark.tool == MarkTool::Pen || span >= 4.0).then_some(mark)
+    (matches!(mark.tool, MarkTool::Pen | MarkTool::Highlighter) || span >= 4.0).then_some(mark)
 }
 
 /// ZFPlus: draws a mark over the editor's copy of the picture, the way it
@@ -2545,6 +2632,28 @@ fn paint_mark(ui: &egui::Ui, palette: theme::Palette, mark: &Mark, picture: Rect
         .fill
         .map(|fill| Color32::from_rgba_unmultiplied(fill[0], fill[1], fill[2], fill[3]));
     match mark.tool {
+        MarkTool::Highlighter => {
+            if let Some((texture, box_)) = highlight(ui.ctx(), mark, picture) {
+                let mut mesh = egui::epaint::Mesh {
+                    texture_id: texture,
+                    ..Default::default()
+                };
+                for (place, uv) in [
+                    (box_.left_top(), pos2(0.0, 0.0)),
+                    (box_.right_top(), pos2(1.0, 0.0)),
+                    (box_.right_bottom(), pos2(1.0, 1.0)),
+                    (box_.left_bottom(), pos2(0.0, 1.0)),
+                ] {
+                    mesh.vertices.push(egui::epaint::Vertex {
+                        pos: turn(place),
+                        uv,
+                        color: Color32::WHITE,
+                    });
+                }
+                mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+                painter.add(egui::Shape::mesh(mesh));
+            }
+        }
         MarkTool::Pen => {
             let points: Vec<Pos2> = mark.points.iter().map(|&point| at(point)).collect();
             painter.add(egui::Shape::line(points.clone(), stroke));

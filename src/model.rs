@@ -2916,8 +2916,8 @@ pub enum Dialog {
     Status,
     /// ZFPlus: channels followed, made, and followed by link.
     Channels,
-    /// ZFPlus: communities and their groups.
-    Communities,
+    /// ZFPlus: makes a community, from the Communities page.
+    NewCommunity,
     /// ZFPlus: a business account's tools.
     BusinessTools,
     /// ZFPlus: photos, videos and documents of every chat.
@@ -3816,7 +3816,7 @@ pub enum Action {
     InstallUpdate,
     /// ZFPlus: from the tray, checks for an update now and says the result in
     /// a notification, since the window may be closed.
-    CheckForUpdates,
+    PlusCheckForUpdates,
     /// ZFPlus: from the tray or a notification, updates and restarts: installs
     /// a downloaded update at once, or downloads one and then installs it.
     UpdateAndRestart,

@@ -262,8 +262,32 @@ impl PlusSettings {
 static CURRENT: LazyLock<RwLock<PlusSettings>> =
     LazyLock::new(|| RwLock::new(PlusSettings::default()));
 
+#[cfg(test)]
+thread_local! {
+    /// What a test turned on for itself, so it never reaches the others.
+    static FOR_TEST: std::cell::Cell<Option<PlusSettings>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `test` with `settings` in effect on this thread only.
+#[cfg(test)]
+pub(crate) fn with_settings<T>(settings: PlusSettings, test: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FOR_TEST.with(|kept| kept.set(None));
+        }
+    }
+    let _reset = Reset;
+    FOR_TEST.with(|kept| kept.set(Some(settings)));
+    test()
+}
+
 /// The switches in effect now.
 pub fn get() -> PlusSettings {
+    #[cfg(test)]
+    if let Some(settings) = FOR_TEST.with(std::cell::Cell::get) {
+        return settings;
+    }
     *CURRENT.read().unwrap_or_else(|p| p.into_inner())
 }
 
