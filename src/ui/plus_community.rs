@@ -295,16 +295,23 @@ pub(crate) fn create(app: &mut App, ui: &mut egui::Ui) {
 
 /// Covers a row of the Communities page as Private Mode covers a chat's:
 /// its picture, its name and the line under it, each by its own switch,
-/// until the pointer is on it.
-pub(crate) fn veil_row(ui: &egui::Ui, palette: &Palette, row: Rect, face: Rect) {
+/// until the pointer is on it. `name_end` and `line_end` are where the name's
+/// and the line's room ends, before the time and the count.
+pub(crate) fn veil_row(
+    ui: &egui::Ui,
+    palette: &Palette,
+    row: Rect,
+    face: Rect,
+    name_end: f32,
+    line_end: f32,
+) {
     use super::chats::row_layout;
     let plus = crate::plus::get();
     if crate::plus::pointer_over(ui, row) {
         return;
     }
     let left = row.left() + row_layout::TEXT_LEFT;
-    let right = row.right() - row_layout::RIGHT_INSET - 60.0;
-    let line = |top: f32| {
+    let line = |top: f32, right: f32| {
         let top = row.top() + top;
         Rect::from_min_max(pos2(left, top), pos2(right.max(left), top + 18.0))
     };
@@ -312,10 +319,12 @@ pub(crate) fn veil_row(ui: &egui::Ui, palette: &Palette, row: Rect, face: Rect) 
         crate::plus::blur_avatar(ui, palette, face);
     }
     if plus.blur_names() {
-        crate::plus::blur_text(ui, palette, line(row_layout::NAME_TOP), palette.sidebar());
+        let name = line(row_layout::NAME_TOP, name_end);
+        crate::plus::blur_text(ui, palette, name, palette.sidebar());
     }
     if plus.blur_recent() {
-        crate::plus::blur_text(ui, palette, line(row_layout::LINE_TOP), palette.sidebar());
+        let words = line(row_layout::LINE_TOP, line_end);
+        crate::plus::blur_text(ui, palette, words, palette.sidebar());
     }
 }
 
@@ -336,5 +345,12 @@ pub(crate) fn veil_header(ui: &egui::Ui, palette: &Palette, text: Rect) {
     }
     if plus.blur_names() {
         crate::plus::blur_text(ui, palette, text, palette.panel);
+    }
+}
+
+/// Covers a community's description, which can name it.
+pub(crate) fn veil_words(ui: &egui::Ui, palette: &Palette, words: Rect) {
+    if crate::plus::get().blur_names() && !crate::plus::pointer_over(ui, words) {
+        crate::plus::blur_text(ui, palette, words.shrink(6.0), palette.surface);
     }
 }

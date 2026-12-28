@@ -366,7 +366,7 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
     )
     .paint(ui, pos2(left, line_y), line_color);
     // ZFPlus: Private Mode covers it until the pointer is on it.
-    super::plus_community::veil_row(ui, &palette, rect, lead);
+    super::plus_community::veil_row(ui, &palette, rect, lead, left + name_width, line_right);
     response
 }
 
@@ -763,7 +763,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 
                     if let Some(description) = community.description.as_deref() {
                         ui.add_space(SECTION_GAP);
-                        Frame::new()
+                        let words = Frame::new()
                             .fill(palette.surface)
                             .stroke(Stroke::new(1.0, palette.outline))
                             .corner_radius(CornerRadius::same(10))
@@ -777,6 +777,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                     palette.secondary,
                                 );
                             });
+                        // ZFPlus: Private Mode covers it as it does a name.
+                        super::plus_community::veil_words(ui, &palette, words.response.rect);
                     }
 
                     // Joined and unjoined groups (locked subgroups excluded,
@@ -916,6 +918,8 @@ fn unjoined_subgroup_row(
             palette.dim,
         );
     }
+    // ZFPlus: Private Mode covers it until the pointer is on it.
+    super::plus_community::veil_row(ui, &palette, rect, avatar, right, right);
 }
 
 /// Quick switcher popup shown from the conversation header of any community group.
