@@ -4,6 +4,13 @@
 # in ZapFast's own code that needs a person (or Claude) to resolve.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# While plus/HOLD exists (its text says why), a release is merged only when it
+# is named, by hand: Rendi tries it in Nightly first.
+if [ -z "${1:-}" ] && [ -s plus/HOLD ]; then
+  echo "Held: $(head -n 1 plus/HOLD)"
+  echo "updated=false" >> "${GITHUB_OUTPUT:-/dev/null}"
+  exit 0
+fi
 latest=${1:-$(gh api repos/crmne/zapfast/releases/latest -q .tag_name)}
 current=$(tr -d ' \n' < plus/UPSTREAM)
 if [ "$latest" = "$current" ]; then
@@ -12,8 +19,10 @@ if [ "$latest" = "$current" ]; then
   exit 0
 fi
 git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/crmne/zapfast
-git fetch --quiet upstream "refs/tags/$latest:refs/tags/$latest"
-if ! git merge --no-edit --no-ff -m "Merge ZapFast $latest into ZFPlus" "$latest"; then
+# ZapFast's tag under a name of its own: ZFPlus's releases have tags that read
+# the same (its v0.22.2 is not ZapFast's), and git keeps the one it has.
+git fetch --quiet --no-tags upstream "+refs/tags/$latest:refs/zapfast/$latest"
+if ! git merge --no-edit --no-ff -m "Merge ZapFast $latest into ZFPlus" "refs/zapfast/$latest"; then
   # The version lines always clash: take ZapFast's side of the clashing lines
   # only (set-version.sh sets ours again below), and keep what ZFPlus added
   # elsewhere in the file, such as the Windows features the Enhancements use.
