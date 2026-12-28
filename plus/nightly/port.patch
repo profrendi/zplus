@@ -1,0 +1,246 @@
+diff --git a/src/backend/worker/plus_pages.rs b/src/backend/worker/plus_pages.rs
+index 26d6aebb..cb0c9029 100644
+--- a/src/backend/worker/plus_pages.rs
++++ b/src/backend/worker/plus_pages.rs
+@@ -1222,14 +1222,14 @@ impl Worker {
+                             .unwrap_or_default();
+                         let announcements = subgroups
+                             .iter()
+-                            .find(|group| group.is_default_sub_group)
++                            .find(|group| group.is_default_sub_group())
+                             .map(|group| group.id.to_string());
+                         let groups = subgroups
+                             .into_iter()
+                             .map(|group| {
+                                 let id = group.id.to_string();
+-                                let inside = joined.contains(&id) || group.is_default_sub_group;
+-                                let name = if group.is_default_sub_group {
++                                let inside = joined.contains(&id) || group.is_default_sub_group();
++                                let name = if group.is_default_sub_group() {
+                                     "Announcements".to_owned()
+                                 } else {
+                                     group.subject
+diff --git a/src/caret.rs b/src/caret.rs
+index c0b4ef1d..d745232f 100644
+--- a/src/caret.rs
++++ b/src/caret.rs
+@@ -470,10 +470,10 @@ mod tests {
+                 && hidden <= std::time::Duration::from_millis(300),
+             "shown again in {hidden:?}"
+         );
+-        // The cycle counts from the last interaction, at time 0 here: 2.5 s
+-        // is 0.5 s into the second cycle's 1.6 s on, so the cursor hides in
++        // ZFPlus: the idle pause comes after two seconds, not five, so the
++        // rate is read in the first cycle: at 0.5 s the cursor hides in
+         // 1.1 s, where egui's own rate would hide or show it within 0.5 s.
+-        let delay = field_frame(&ctx, field, 2.5, false);
++        let delay = field_frame(&ctx, field, 0.5, false);
+         assert!(
+             delay > std::time::Duration::from_millis(1000),
+             "repaint in {delay:?}"
+@@ -483,7 +483,7 @@ mod tests {
+             delay <= std::time::Duration::from_millis(1101),
+             "repaint in {delay:?}"
+         );
+-        // Five seconds after the first frame the idle pause stops the
++        // Two seconds after the first frame the idle pause stops the
+         // blink, then hands the context back the same rate.
+         let idle = field_frame(&ctx, field, 8.0, false);
+         assert!(idle > std::time::Duration::from_secs(2), "idle in {idle:?}");
+@@ -501,8 +501,9 @@ mod tests {
+         // egui alone would end 8.5 s later.
+         let delay = field_frame(&ctx, field, 1.0, false);
+         assert!(
+-            delay > std::time::Duration::from_millis(3900)
+-                && delay <= std::time::Duration::from_millis(4200),
++            // ZFPlus: its idle pause comes after two seconds, not five.
++            delay > std::time::Duration::from_millis(900)
++                && delay <= std::time::Duration::from_millis(1200),
+             "idle pause asked for in {delay:?}"
+         );
+         // The frame the pause asks for lands the steady cursor.
+diff --git a/src/channel.rs b/src/channel.rs
+index a050f7a0..77a46863 100644
+--- a/src/channel.rs
++++ b/src/channel.rs
+@@ -149,7 +149,7 @@ fn fetch(repository: &str) -> anyhow::Result<Latest> {
+     let mut builder = reqwest::blocking::Client::builder()
+         .timeout(std::time::Duration::from_secs(20))
+         .user_agent(concat!("ZFPlus/", env!("CARGO_PKG_VERSION")));
+-    if let Some(proxy) = crate::proxy::reqwest_proxy() {
++    if let Some(proxy) = crate::proxy::reqwest_proxy().map_err(anyhow::Error::msg)? {
+         builder = builder.proxy(proxy);
+     }
+     let body = builder
+diff --git a/src/feature_check.rs b/src/feature_check.rs
+index fe536d5c..98cdd738 100644
+--- a/src/feature_check.rs
++++ b/src/feature_check.rs
+@@ -142,7 +142,9 @@ pub fn run(app: &App) -> Vec<Check> {
+             "WhatsApp link",
+             format!("Disconnected: {reason}"),
+         ),
+-        LinkStatus::Failed(error) => check(Status::Problem, "WhatsApp link", error.clone()),
++        LinkStatus::Failed(error) | LinkStatus::KeyLost(error) => {
++            check(Status::Problem, "WhatsApp link", error.clone())
++        }
+         // Never the QR code or pairing code it carries.
+         LinkStatus::Unlinked { .. } => check(
+             Status::Problem,
+diff --git a/src/geo.rs b/src/geo.rs
+index 48241d61..a7d6f0ce 100644
+--- a/src/geo.rs
++++ b/src/geo.rs
+@@ -125,14 +125,12 @@ pub fn look_up(link: &str, wake: impl FnOnce() + Send + 'static) -> Lookup {
+ 
+ /// Follows a short link's redirects to a spot.
+ fn follow(link: &str) -> Result<(Spot, String), String> {
+-    let agent: ureq::Agent = ureq::Agent::config_builder()
+-        .proxy(crate::proxy::ureq_proxy())
++    let agent = crate::proxy::agent_from(ureq::Agent::config_builder()
+         .max_redirects(0)
+         .http_status_as_error(false)
+         .timeout_global(Some(std::time::Duration::from_secs(15)))
+         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36")
+-        .build()
+-        .into();
++    );
+     let mut at = link.to_owned();
+     for _ in 0..8 {
+         if let Some(spot) = spot(&at) {
+diff --git a/src/plus.rs b/src/plus.rs
+index b418f033..e2b30952 100644
+--- a/src/plus.rs
++++ b/src/plus.rs
+@@ -464,7 +464,7 @@ fn translate(text: &str, target: &str) -> anyhow::Result<String> {
+     let mut builder = reqwest::blocking::Client::builder()
+         .timeout(std::time::Duration::from_secs(20))
+         .user_agent("Mozilla/5.0");
+-    if let Some(proxy) = crate::proxy::reqwest_proxy() {
++    if let Some(proxy) = crate::proxy::reqwest_proxy().map_err(anyhow::Error::msg)? {
+         builder = builder.proxy(proxy);
+     }
+     let client = builder.build()?;
+diff --git a/src/theme.rs b/src/theme.rs
+index 43fea28c..9aec2671 100644
+--- a/src/theme.rs
++++ b/src/theme.rs
+@@ -1025,7 +1025,6 @@ fastframe_icons::icons! {
+         FlipHorizontal => "flip-horizontal",
+         FlipVertical => "flip-vertical",
+         // ZFPlus: the picture editor's drawing tools.
+-        Crop => "crop",
+         DrawArrow => "move-up-right",
+         DrawLine => "slash",
+         DrawEllipse => "circle",
+@@ -1036,8 +1035,6 @@ fastframe_icons::icons! {
+         TextBox => "text-box",
+         Fill => "paint-bucket",
+         Pixelate => "grid-3x3",
+-        Undo => "undo-2",
+-        Redo => "redo-2",
+         Reply => "reply",
+         Search => lucide "search",
+         Send => "send",
+diff --git a/src/ui/info.rs b/src/ui/info.rs
+index 9345530a..81a4d9a0 100644
+--- a/src/ui/info.rs
++++ b/src/ui/info.rs
+@@ -34,16 +34,17 @@ const ROW_HEIGHT: f32 = 60.0;
+ const PHOTO_STOP: u8 = 0;
+ const PENCIL_STOP: u8 = 1;
+ const NAME_CHECK_STOP: u8 = 2;
++// ZFPlus: room for ten actions, its Search and Save photo among them.
+ const ACTION_STOP: u8 = 3;
+-pub const MEDIA_ROW_STOP: u8 = 11;
+-const PERMISSIONS_STOP: u8 = 12;
+-const ADD_MEMBERS_STOP: u8 = 13;
+-const COPY_LINK_STOP: u8 = 14;
+-const RESET_LINK_STOP: u8 = 15;
+-const VIEW_MEMBERS_STOP: u8 = 16;
+-const READ_MORE_STOP: u8 = 17;
+-const MEMBER_SEARCH_STOP: u8 = 18;
+-const TAB_STOP: u8 = 20;
++pub const MEDIA_ROW_STOP: u8 = 13;
++const PERMISSIONS_STOP: u8 = 14;
++const ADD_MEMBERS_STOP: u8 = 15;
++const COPY_LINK_STOP: u8 = 16;
++const RESET_LINK_STOP: u8 = 17;
++const VIEW_MEMBERS_STOP: u8 = 18;
++const READ_MORE_STOP: u8 = 19;
++const MEMBER_SEARCH_STOP: u8 = 20;
++const TAB_STOP: u8 = 21;
+ const LEAVE_STOP: u8 = 30;
+ const RETRY_STOP: u8 = 31;
+ const TIMER_STOP: u8 = 32;
+@@ -3048,8 +3049,9 @@ mod tests {
+                     let widget = control(&ctx, stop).expect("action Tab stop");
+                     ctx.read_response(widget).expect("action response")
+                 };
+-                let archive = response(5).rect;
+-                let block = response(6).rect;
++                // ZFPlus: Search stands between Rename and Mute.
++                let archive = response(6).rect;
++                let block = response(7).rect;
+                 if wraps {
+                     assert!(block.top() >= archive.bottom());
+                     assert!((block.center().x - width / 2.0).abs() < 1.0);
+@@ -3085,7 +3087,7 @@ mod tests {
+                         .into_iter()
+                         .filter_map(|(stop, _)| match stop {
+                             Stop::InfoControl(index)
+-                                if (ACTION_STOP..ACTION_STOP + 7).contains(&index) =>
++                                if (ACTION_STOP..ACTION_STOP + 8).contains(&index) =>
+                             {
+                                 Some(index)
+                             }
+@@ -3094,12 +3096,12 @@ mod tests {
+                         .collect();
+                     assert_eq!(
+                         action_stops,
+-                        (ACTION_STOP..ACTION_STOP + 7).collect::<Vec<_>>()
++                        (ACTION_STOP..ACTION_STOP + 8).collect::<Vec<_>>()
+                     );
+ 
+-                    let archive_id = control(&ctx, Stop::InfoControl(ACTION_STOP + 5))
++                    let archive_id = control(&ctx, Stop::InfoControl(ACTION_STOP + 6))
+                         .expect("Archive Tab stop");
+-                    let block_id = control(&ctx, Stop::InfoControl(ACTION_STOP + 6))
++                    let block_id = control(&ctx, Stop::InfoControl(ACTION_STOP + 7))
+                         .expect("Block contact Tab stop");
+                     ctx.memory_mut(|memory| memory.request_focus(archive_id));
+                     frame(
+@@ -3169,8 +3171,9 @@ mod tests {
+             );
+             output.textures_delta.clear();
+         };
+-        // Message, Rename, Copy number, Mute, Pin, Archive, Block, Delete.
+-        let count = 8;
++        // Message, Rename, Search (ZFPlus), Copy number, Mute, Pin, Archive,
++        // Block, Delete.
++        let count = 9;
+         assert!(ACTION_STOP + count <= MEDIA_ROW_STOP, "each has a Tab stop");
+ 
+         for locale in [Locale::English, Locale::Arabic] {
+@@ -3202,7 +3205,7 @@ mod tests {
+                     assert!((level && beside) || (below && !one_row), "{what}");
+                 }
+ 
+-                let pos = rects[7].center();
++                let pos = rects[8].center();
+                 let button = |pressed| egui::Event::PointerButton {
+                     pos,
+                     button: egui::PointerButton::Primary,
+diff --git a/src/ui/plus_panel.rs b/src/ui/plus_panel.rs
+index c7fbad57..d64eb8b4 100644
+--- a/src/ui/plus_panel.rs
++++ b/src/ui/plus_panel.rs
+@@ -159,7 +159,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context, dialog: Dialog, region: e
+                 },
+             );
+             if list {
+-                super::widgets::paint_edge_beside(ui, &palette, rect);
++                super::widgets::paint_edge_beside(ui, &palette, rect, app.locale.rtl());
+             }
+             let inner = rect.shrink2(egui::vec2(if list { 14.0 } else { 18.0 }, 12.0));
+             let mut child = ui.new_child(
